@@ -1,16 +1,22 @@
-# Lumikit 3D Timecode
+# Controle Remoto Lumikit (celular)
 
-Visualizador e editor essencial, pelo celular, de shows do Lumikit SHOW:
-timeline/timecode sincronizado com a música, cenário 3D (Three.js),
-criação de timecode tocando nas cenas, criação de cenas essenciais
-(grupo, cor, intensidade, strobo, posição pré-definida), aparelhos
-visíveis/invisíveis e exportação de uma cópia nova do `.show`.
+Controle remoto simples para o Lumikit SHOW, usando os WebServices oficiais do programa (porta 5000).
+Sem 3D, sem edição: só o essencial para operar longe do notebook.
 
-## Como usar
+## O que faz
+- Lista as timelines do show aberto e dá **play / stop** pelo celular, mostrando o que está tocando
+- Dispara **cenas** por página, com os nomes reais do seu show
+- Liga/desliga as **funções extras** da janela principal
+- **Blackout**, soltar Playback e soltar Cues
 
-Abra a página, escolha o seu arquivo `.show` e o MP3 da música.
-Tudo roda no navegador do celular; nenhum arquivo é enviado para servidor.
+## Como usar (recomendado)
+1. No Lumikit SHOW: **Opções → Opções gerais → Aceitar conexões remotas** (ligado).
+2. Copie o arquivo `index.html` para a pasta `web` dentro da pasta de instalação do Lumikit, renomeando para `controle.html`.
+3. No celular, na mesma rede do notebook, abra `http://IP-DO-NOTEBOOK:5000/controle.html`.
+   O IP aparece na barra superior do Lumikit. Notebook no cabo + celular no Wi-Fi do mesmo roteador conta como mesma rede.
+4. Adicione à tela inicial do celular para virar um "app".
 
-Projeto independente, sem afiliação com a Lumikit. A geometria 3D é
-própria e aproximada; nenhum modelo da biblioteca do Lumikit é usado.
-Confira qualquer `.show` exportado no Lumikit antes de usar ao vivo.
+Servir a página de dentro do próprio Lumikit evita bloqueio de navegador (página HTTPS externa não consegue chamar o IP local HTTP).
+
+## Alternativa
+Abrir o `index.html` direto no celular e digitar o IP do notebook na tela inicial.
