@@ -35,7 +35,7 @@ button.on{background:var(--ok);border-color:var(--ok);color:#04150a;font-weight:
   <label class="file">🎵 Abrir MP3<input type="file" id="mp3File" accept="audio/*,.mp3,.wav,.ogg,.m4a"></label>
   <label class="file">〰️ .lumikitdata (opcional)<input type="file" id="waveFile" accept=".lumikitdata"></label>
  </div>
- <p class="small" id="fileStatus">Abra o .show e o MP3 da música. Sem o .lumikitdata, a onda é gerada do próprio MP3.</p>
+ <p class="small" id="fileStatus">Abra o .show e o MP3 da música. A onda vem do .lumikitdata (opcional); sem ele, a música toca do mesmo jeito.</p>
  <div class="row">
   <input type="text" id="tlName" placeholder="Nome da timeline" style="flex:2">
   <label class="small">FPS <input type="number" id="fps" value="25" min="1" max="60" style="width:70px"></label>
@@ -77,13 +77,13 @@ button.on{background:var(--ok);border-color:var(--ok);color:#04150a;font-weight:
  <p class="small">A exportação gera uma <b>cópia nova</b> com a timeline dentro; o original não é alterado. Abra a cópia no Lumikit e confira antes de usar no culto.</p>
 </div>
 
-<audio id="audio"></audio>
+<audio id="audio" controls playsinline preload="auto" style="width:100%;margin-top:8px"></audio>
 <script>
 const $=id=>document.getElementById(id);
 let showDoc=null, showName="", scenesByPage={}, wave=null, duration=0;
 let tracks=new Map(); // "page:index" -> {page,index,name,frames:Uint8Array}
 let marks=[], recording=false, paintScene=null, audioName="";
-const audio=$("audio");
+const audio=$("audio"); audio.muted=false; audio.volume=1;
 const fmt=s=>{s=Math.max(0,Math.floor(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0");};
 const fps=()=>Math.max(1,+$("fps").value||25);
 const frameCount=()=>Math.max(1,Math.round(duration*fps()));
@@ -128,16 +128,7 @@ $("mp3File").onchange=async e=>{
  audio.src=URL.createObjectURL(f); audio.load();
  if(!$("tlName").value)$("tlName").value=f.name.replace(/\.[^.]+$/,"");
  $("fileStatus").textContent="MP3 carregado: "+f.name+" — aperte ▶ Tocar.";
- // gera a onda em segundo plano, sem travar a música
- setTimeout(async()=>{ try{
-   const ctx=new (window.AudioContext||window.webkitAudioContext)();
-   const buf=await ctx.decodeAudioData(await f.arrayBuffer());
-   duration=buf.duration;
-   if(!wave){const ch=buf.getChannelData(0),N=4000;wave=[];
-     for(let i=0;i<N;i++){let m=0;const a=Math.floor(i/N*ch.length),b=Math.floor((i+1)/N*ch.length);
-       for(let j=a;j<b;j+=16)m=Math.max(m,Math.abs(ch[j]));wave.push(m);}}
- }catch(err){ if(!wave)$("fileStatus").textContent="MP3 carregado (sem onda — abra o .lumikitdata se quiser a onda). Aperte ▶ Tocar."; }
- drawWave(); },50);
+ drawWave();
 };
 $("waveFile").onchange=async e=>{
  const f=e.target.files[0]; if(!f)return;
