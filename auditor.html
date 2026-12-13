@@ -113,6 +113,37 @@ $("f").onchange=async e=>{
  $("q").oninput=e=>{const q=e.target.value.toLowerCase();
    document.querySelectorAll("#sceneTable tr").forEach((tr,i)=>{
      if(i)tr.style.display=tr.textContent.toLowerCase().includes(q)?"":"none";});};
+ $("out").insertAdjacentHTML("beforeend",
+  '<div class="card"><h2>🛠️ Corrigir com segurança</h2>'+
+  '<p class="small">Nada é alterado no seu arquivo. Ele gera uma <b>cópia corrigida</b> para você abrir e conferir no Lumikit; se algo ficar estranho, é só descartar a cópia.</p>'+
+  '<label style="display:block;margin:8px 0"><input type="checkbox" id="fixEmpty" checked> Remover trilhas vazias das timelines</label>'+
+  '<label style="display:block;margin:8px 0"><input type="checkbox" id="fixMissing" checked> Remover das cenas os valores de aparelhos que não existem</label>'+
+  '<label style="display:block;margin:8px 0"><input type="checkbox" id="fixDup"> Renomear cenas repetidas acrescentando a página</label>'+
+  '<p class="small">Conflito de canal DMX e aparelho sem posição 3D <b>não</b> são corrigidos automaticamente: mexer nisso sem você ver poderia estragar o patch/posições.</p>'+
+  '<button id="fixExport" style="background:var(--acc);color:#fff;border:0;border-radius:12px;padding:14px 18px;font-size:16px;font-weight:700">⬇ Exportar cópia corrigida</button></div>');
+ $("fixExport").onclick=()=>{
+   const d=doc.cloneNode(true);let changes=[];
+   if($("fixEmpty").checked){let n=0;
+     d.querySelectorAll("timelines > timeline track").forEach(tr=>{
+       if(!/[1-9a-f]/i.test(tr.getAttribute("frames")||"")){tr.remove();n++;}});
+     if(n)changes.push(n+" trilha(s) vazia(s) removida(s)");}
+   if($("fixMissing").checked){let n=0;
+     d.querySelectorAll("[deviceName]").forEach(el=>{
+       if(!devNames.has(el.getAttribute("deviceName"))){el.remove();n++;}});
+     if(n)changes.push(n+" valor(es) de aparelho inexistente removido(s)");}
+   if($("fixDup").checked){let n=0;const seen={};
+     d.querySelectorAll("states > *").forEach(st=>{
+       const nm=st.getAttribute("name")||"";if(!nm)return;
+       if(seen[nm.toLowerCase()]){st.setAttribute("name",nm+" (pág "+(+st.getAttribute("stageIndex")+1)+")");n++;}
+       seen[nm.toLowerCase()]=1;});
+     if(n)changes.push(n+" cena(s) renomeada(s)");}
+   if(!changes.length){alert("Nenhuma correção para aplicar com as opções marcadas.");return;}
+   const xml='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(d);
+   const a=document.createElement("a");
+   a.href=URL.createObjectURL(new Blob([xml],{type:"text/xml"}));
+   a.download=file.name.replace(/\.show$/i,"")+" - corrigido.show";a.click();
+   $("status").textContent="Cópia corrigida gerada: "+changes.join("; ")+". Abra no Lumikit e confira antes de usar.";
+ };
  $("status").textContent="Exame concluído: "+file.name;
 };
 </script></body></html>
