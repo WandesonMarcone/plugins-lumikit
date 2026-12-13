@@ -201,7 +201,11 @@ function parseShow(text){
     });
     const wizColor=[]; s.querySelectorAll("wizard").forEach(w=>{const c=w.getAttribute("Color")||"";const m=c.match(/List=([^,]*)/);if(m&&m[1])wizColor.push(m[1]);});
     const wizSine=[...s.querySelectorAll("wizard")].some(w=>((w.getAttribute("Dimmer")||"")+(w.getAttribute("Dimmers")||"")).includes("EffectId=3"));
-    states[key]={name:s.getAttribute("name")||"",values,wizards:s.querySelectorAll("wizard").length,wizColor,wizSine};
+    let wizMove=null;
+    s.querySelectorAll("wizard").forEach(w=>{const pt=w.getAttribute("PanTilt")||"";
+      const d=Object.fromEntries(pt.split(",").filter(x=>x.includes("=")).map(x=>x.split(/=(.*)/s).slice(0,2)));
+      if(d.EffectId==="2") wizMove={speed:+d.Speed||15,pair:d.UsePair==="1",zoom:+d.Zoom||80,sel:w.getAttribute("selected")||""};});
+    states[key]={name:s.getAttribute("name")||"",values,wizards:s.querySelectorAll("wizard").length,wizColor,wizSine,wizMove};
   });
   return {devices,objects,env,timelines,states};
 }
@@ -261,6 +265,7 @@ function fixtureLights(frame){
       const L = out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0};
       if(st.wizColor&&st.wizColor.length&&(!L.wiz||inten>L.wiz.inten)) L.wiz={list:st.wizColor,inten};
       if(st.wizSine) L.sine=Math.max(L.sine||0,inten);
+      if(st.wizMove&&(!st.wizMove.sel||st.wizMove.sel.split(",").includes(devName))) L.move={...st.wizMove,inten};
       for(const [pid,v] of Object.entries(vals)){
         if(pid==="1"){L.panV+=v*inten;L.panW+=inten;}
         else if(pid==="2"){L.tiltV+=v*inten;L.tiltW+=inten;}
@@ -343,7 +348,15 @@ function aimTarget(dev,p,L){
   if(dev.pan){
     const pan=L&&L.panW?L.panV/L.panW:128, tilt=L&&L.tiltW?L.tiltV/L.tiltW:128;
     const az=(pan/255-0.5)*2.4, el=0.55-(tilt/255)*1.15;
-    return [p[0]+Math.sin(az)*Math.cos(el)*13, Math.max(0,p[1]+Math.sin(el)*13), p[2]+Math.cos(az)*Math.cos(el)*13];
+    let tx=p[0]+Math.sin(az)*Math.cos(el)*13, tz=p[2]+Math.cos(az)*Math.cos(el)*13;
+    if(L&&L.move){ // wizard Pan/Tilt: padrao circular (EffectId=2)
+      const idx=parseInt((dev.name.match(/\d+$/)||[1])[0]);
+      const dir=L.move.pair&&(idx%2===0)?-1:1;
+      const ph=playT*(L.move.speed/12)*dir+idx*1.05;
+      const r=(L.move.zoom/100)*3.2*L.move.inten;
+      tx+=Math.cos(ph)*r; tz+=Math.sin(ph)*r*0.7;
+    }
+    return [tx, Math.max(0,p[1]+Math.sin(el)*13), tz];
   }
   const type=fixtureType(dev);
   if(type==="brut") return [p[0]*0.55,1.6,6];
@@ -974,39 +987,86 @@ window.__buildThree=function(show,fixtureType){
     scene.add(g);
     const lensMat=new THREE.MeshStandardMaterial({color:0x111111,emissive:0x000000,roughness:0.25});
     let head=null, lens=null;
+    const S=1.45; g.scale.setScalar(S); // escala de leitura no celular
     if(type==="moving"){
       const hang=g.position.y>4;
-      box(0.52,0.26,0.52,MAT.body,0,hang?0.3:-0.3,0,g);                 // base
-      for(const s of [-1,1]) box(0.09,0.62,0.3,MAT.body,0.34*s,hang?-0.05:0.05,0,g); // garfo
-      head=new THREE.Group(); head.position.y=hang?-0.18:0.18; g.add(head);
-      const skull=new THREE.Mesh(new THREE.SphereGeometry(0.3,24,18),MAT.body);
-      skull.scale.set(1,1.15,1.25); head.add(skull);                     // cabeça
+      // base retangular com display e alças, como moving head real
+      box(0.62,0.3,0.72,MAT.body,0,hang?0.34:-0.34,0,g);
+      box(0.34,0.16,0.03,new THREE.MeshStandardMaterial({color:0x0a1420,emissive:0x1c4d7a,emissiveIntensity:0.8}),
+          0,hang?0.34:-0.34,0.38,g);
+      for(const s of [-1,1]){
+        const handle=new THREE.Mesh(new THREE.TorusGeometry(0.14,0.03,8,16,Math.PI),MAT.dark);
+        handle.position.set(0.36*s,hang?0.34:-0.34,0); handle.rotation.z=s>0?-Math.PI/2:Math.PI/2; g.add(handle);
+        // garfo em U: braço vertical + curva até o eixo da cabeça
+        box(0.1,0.66,0.34,MAT.body,0.4*s,hang?-0.02:0.02,0,g);
+        const pivot=new THREE.Mesh(new THREE.CylinderGeometry(0.11,0.11,0.08,16),MAT.dark);
+        pivot.rotation.z=Math.PI/2; pivot.position.set(0.38*s,hang?-0.2:0.2,0); g.add(pivot);
+      }
+      head=new THREE.Group(); head.position.y=hang?-0.2:0.2; g.add(head);
+      const skull=new THREE.Mesh(new THREE.SphereGeometry(0.32,28,20),MAT.body);
+      skull.scale.set(1,1.12,1.45); head.add(skull);                     // cabeça alongada
+      const barrel=new THREE.Mesh(new THREE.CylinderGeometry(0.21,0.25,0.34,24),MAT.dark);
+      barrel.rotation.x=Math.PI/2; barrel.position.z=0.42; head.add(barrel); // canhão da lente
       lens=new THREE.Mesh(new THREE.CircleGeometry(0.19,24),lensMat);
-      lens.position.z=0.36; head.add(lens);
-      const rim=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.035,10,24),MAT.dark);
-      rim.position.z=0.36; head.add(rim);
+      lens.position.z=0.6; head.add(lens);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.04,10,24),MAT.dark);
+      rim.position.z=0.59; head.add(rim);
     } else if(type==="brut"){
-      box(1.25,0.85,0.3,MAT.body,0,0,0,g);
-      cylBetween(new THREE.Vector3(0,-0.4,0),new THREE.Vector3(0,-1.3,0),0.05,MAT.truss,g);
+      // BRUT 1x2: dois refletores lado a lado em painel com garfo
       head=new THREE.Group(); g.add(head);
-      for(const ox of [-0.31,0.31]) for(const oy of [-0.21,0.21]){
-        const l=new THREE.Mesh(new THREE.CircleGeometry(0.17,20),lensMat);
-        l.position.set(ox,oy,0.16); head.add(l);
+      box(1.15,0.62,0.22,MAT.body,0,0,-0.08,head);
+      for(const ox of [-0.29,0.29]){
+        const refl=new THREE.Mesh(new THREE.CylinderGeometry(0.27,0.17,0.3,24,1,true),MAT.dark);
+        refl.rotation.x=Math.PI/2; refl.position.set(ox,0,0.12); head.add(refl);
+        const l=new THREE.Mesh(new THREE.CircleGeometry(0.24,24),lensMat);
+        l.position.set(ox,0,0.28); head.add(l);
+        const rim=new THREE.Mesh(new THREE.TorusGeometry(0.26,0.03,8,24),MAT.truss);
+        rim.position.set(ox,0,0.28); head.add(rim);
       }
-      lens=head.children[0];
-    } else if(type==="cob"||type==="par"){
+      lens=head.children[2];
+      for(const s of [-1,1]) box(0.07,0.8,0.07,MAT.dark,0.62*s,-0.55,0,g);
+      cylBetween(new THREE.Vector3(-0.62,-0.95,0),new THREE.Vector3(0.62,-0.95,0),0.04,MAT.dark,g);
+    } else if(type==="cob"){
       head=new THREE.Group(); g.add(head);
-      const R=type==="cob"?0.34:0.23, L=type==="cob"?0.75:0.6;
-      const can=new THREE.Mesh(new THREE.CylinderGeometry(R*0.82,R,L,24,1,true),MAT.body);
-      can.rotation.x=Math.PI/2; head.add(can);                            // corpo do canhão
-      const back=new THREE.Mesh(new THREE.CircleGeometry(R*0.82,24),MAT.dark);
-      back.position.z=-L/2; back.rotation.y=Math.PI; head.add(back);      // costas (pra plateia)
-      lens=new THREE.Mesh(new THREE.CircleGeometry(R*0.92,24),lensMat);
-      lens.position.z=L/2; head.add(lens);                                // lente (pro altar)
-      if(type==="cob") for(const [x,y,rz] of [[0,R+0.12,0],[0,-R-0.12,0],[R+0.12,0,Math.PI/2],[-R-0.12,0,Math.PI/2]]){
-        const bd=box(0.55,0.3,0.02,MAT.dark,x,y,L/2+0.12,head); bd.rotation.z=rz; // barn doors
+      const R=0.36,L=0.85;
+      const can=new THREE.Mesh(new THREE.CylinderGeometry(R*0.8,R,L,28),MAT.body);
+      can.rotation.x=Math.PI/2; head.add(can);
+      for(let i=0;i<5;i++){ // aletas de dissipação
+        const fin=new THREE.Mesh(new THREE.TorusGeometry(R*0.92,0.025,8,28),MAT.dark);
+        fin.position.z=-L/2+0.12+i*0.15; head.add(fin);
       }
-      box(0.08,0.5,0.08,MAT.body,0,R+0.25,-0.1,g);                        // garfo
+      const back=new THREE.Mesh(new THREE.CircleGeometry(R*0.8,24),MAT.dark);
+      back.position.z=-L/2-0.01; back.rotation.y=Math.PI; head.add(back);
+      lens=new THREE.Mesh(new THREE.CircleGeometry(R*0.9,28),lensMat);
+      lens.position.z=L/2+0.01; head.add(lens);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(R*0.95,0.04,10,28),MAT.dark);
+      rim.position.z=L/2; head.add(rim);
+      for(const [x,y,rx,ry] of [[0,R+0.16,-0.5,0],[0,-R-0.16,0.5,0],[R+0.16,0,0,0.5],[-R-0.16,0,0,-0.5]]){
+        const bd=box(Math.abs(x)>0?0.34:0.72,Math.abs(y)>0?0.34:0.72,0.02,MAT.dark,x,y,L/2+0.14,head);
+        bd.rotation.x=rx; bd.rotation.y=ry;                              // barn doors inclinadas
+      }
+      for(const s of [-1,1]) box(0.07,0.62,0.07,MAT.dark,(R+0.1)*s,0.28,-0.05,g); // garfo
+      cylBetween(new THREE.Vector3(-(R+0.1),0.6,-0.05),new THREE.Vector3(R+0.1,0.6,-0.05),0.035,MAT.dark,g);
+    } else if(type==="par"){
+      // PAR LED slim: corpo achatado, placa frontal com 7 lentes
+      head=new THREE.Group(); g.add(head);
+      const R=0.3,L=0.42;
+      const can=new THREE.Mesh(new THREE.CylinderGeometry(R,R*0.92,L,28),MAT.body);
+      can.rotation.x=Math.PI/2; head.add(can);
+      const plate=new THREE.Mesh(new THREE.CircleGeometry(R*0.96,28),MAT.dark);
+      plate.position.z=L/2; head.add(plate);
+      const spots=[[0,0],[0.16,0],[-0.16,0],[0.08,0.14],[-0.08,0.14],[0.08,-0.14],[-0.08,-0.14]];
+      for(const [x,y] of spots){
+        const l=new THREE.Mesh(new THREE.CircleGeometry(0.062,16),lensMat);
+        l.position.set(x,y,L/2+0.012); head.add(l);
+        const cup=new THREE.Mesh(new THREE.TorusGeometry(0.065,0.015,8,16),MAT.truss);
+        cup.position.set(x,y,L/2+0.012); head.add(cup);
+      }
+      lens=head.children[2];
+      const back=new THREE.Mesh(new THREE.CircleGeometry(R*0.92,24),MAT.dark);
+      back.position.z=-L/2-0.01; back.rotation.y=Math.PI; head.add(back);
+      for(const s of [-1,1]) box(0.06,0.5,0.06,MAT.dark,(R+0.08)*s,0.22,0,g);
+      cylBetween(new THREE.Vector3(-(R+0.08),0.48,0),new THREE.Vector3(R+0.08,0.48,0),0.03,MAT.dark,g);
     } else if(type==="fog"){
       box(0.9,0.6,1.3,MAT.body,0,0,0,g); head=g;
     }
