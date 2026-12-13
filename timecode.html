@@ -32,7 +32,7 @@ button.on{background:var(--ok);border-color:var(--ok);color:#04150a;font-weight:
  <h2>1 · Arquivos</h2>
  <div class="row">
   <label class="file">📄 Abrir .show<input type="file" id="showFile" accept=".show,.xml"></label>
-  <label class="file">🎵 Abrir MP3<input type="file" id="mp3File" accept="audio/*"></label>
+  <label class="file">🎵 Abrir MP3<input type="file" id="mp3File" accept="audio/*,.mp3,.wav,.ogg,.m4a"></label>
   <label class="file">〰️ .lumikitdata (opcional)<input type="file" id="waveFile" accept=".lumikitdata"></label>
  </div>
  <p class="small" id="fileStatus">Abra o .show e o MP3 da música. Sem o .lumikitdata, a onda é gerada do próprio MP3.</p>
@@ -125,17 +125,19 @@ $("showFile").onchange=async e=>{
 };
 $("mp3File").onchange=async e=>{
  const f=e.target.files[0]; if(!f)return; audioName=f.name;
- audio.src=URL.createObjectURL(f);
+ audio.src=URL.createObjectURL(f); audio.load();
  if(!$("tlName").value)$("tlName").value=f.name.replace(/\.[^.]+$/,"");
- try{
+ $("fileStatus").textContent="MP3 carregado: "+f.name+" — aperte ▶ Tocar.";
+ // gera a onda em segundo plano, sem travar a música
+ setTimeout(async()=>{ try{
    const ctx=new (window.AudioContext||window.webkitAudioContext)();
    const buf=await ctx.decodeAudioData(await f.arrayBuffer());
    duration=buf.duration;
    if(!wave){const ch=buf.getChannelData(0),N=4000;wave=[];
      for(let i=0;i<N;i++){let m=0;const a=Math.floor(i/N*ch.length),b=Math.floor((i+1)/N*ch.length);
        for(let j=a;j<b;j+=16)m=Math.max(m,Math.abs(ch[j]));wave.push(m);}}
- }catch(err){}
- drawWave();
+ }catch(err){ if(!wave)$("fileStatus").textContent="MP3 carregado (sem onda — abra o .lumikitdata se quiser a onda). Aperte ▶ Tocar."; }
+ drawWave(); },50);
 };
 $("waveFile").onchange=async e=>{
  const f=e.target.files[0]; if(!f)return;
@@ -173,7 +175,11 @@ $("wave").addEventListener("pointerup",e=>{
  }
  dragStart=null;
 });
-$("play").onclick=()=>{if(audio.paused){audio.play();$("play").textContent="⏸ Pausar";}else{audio.pause();$("play").textContent="▶ Tocar";}};
+$("play").onclick=async()=>{
+ if(!audio.src){alert("Abra o MP3 primeiro.");return;}
+ if(audio.paused){try{await audio.play();$("play").textContent="⏸ Pausar";}
+   catch(e){$("fileStatus").textContent="O navegador não conseguiu tocar esse arquivo. Confira se o MP3 baixou inteiro do Drive e tente de novo.";}}
+ else{audio.pause();$("play").textContent="▶ Tocar";}};
 audio.onended=()=>$("play").textContent="▶ Tocar";
 $("mark").onclick=()=>{
  const names=["Intro","Verso","Pré-refrão","Refrão","Ponte","Ataque","Final"];
