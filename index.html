@@ -263,16 +263,35 @@ function fixtureLights(frame){
     const st = show.states[track.page+":"+track.scene];
     if(!st) continue;
     for(const [devName,vals] of Object.entries(st.values)){
-      const L = out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0};
+      const L = out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0,colorInten:-1};
       if(st.wizColor&&st.wizColor.length&&(!L.wiz||inten>L.wiz.inten)) L.wiz={list:st.wizColor,inten};
       if(st.wizSine) L.sine=Math.max(L.sine||0,inten);
       if(st.wizMove&&(!st.wizMove.sel||!st.wizMove.sel.includes("_")||st.wizMove.sel.split(",").includes(devName))) L.move={...st.wizMove,inten};
       for(const [pid,v] of Object.entries(vals)){
         if(pid==="1"){L.panV+=v*inten;L.panW+=inten;}
         else if(pid==="2"){L.tiltV+=v*inten;L.tiltW+=inten;}
+        else if(["9","21","22","23","24","25"].includes(pid)){
+          if(inten>=L.colorInten){ if(inten>L.colorInten){["9","21","22","23","24","25"].forEach(k=>delete L.ch[k]);L.colorInten=inten;}
+            L.ch[pid]=v; }
+        }
         else L.ch[pid]=Math.max(L.ch[pid]||0, v*inten);
       }
     }
+  }
+  // roda de cor do moving persiste: vale a ultima cena que mexeu nela
+  for(const dev of show.devices){
+    if(!dev.pan) continue;
+    const L=out[dev.name]; if(!L||L.ch["9"]!==undefined) continue;
+    let best=-1,bestVal=null;
+    for(const track of tl().tracks){
+      const st=show.states[track.page+":"+track.scene];
+      const v=st&&st.values[dev.name]&&st.values[dev.name]["9"];
+      if(v===undefined) continue;
+      for(let f=Math.min(frame,track.frames.length-1);f>=0;f--){
+        if(track.frames[f]>0){ if(f>best){best=f;bestVal=v;} break; }
+      }
+    }
+    if(bestVal!==null) L.ch["9"]=bestVal;
   }
   if(typeof recActive!=="undefined") for(const [k,v] of recActive){
     const st=show.states[k]; if(!st||v.cur<=0) continue;
@@ -300,8 +319,8 @@ function lightColor(dev,L){
     r=ch["21"]||0; g=ch["22"]||0; b=ch["23"]||0;
     const w=ch["24"]||0, a=ch["25"]||0;
     r+=w+a; g+=w+a*0.55; b+=w;
-  } else if(dev.pan && ch["8"]!==undefined){
-    const v=ch["8"];
+  } else if(dev.pan && (ch["9"]!==undefined||ch["8"]!==undefined)){
+    const v=ch["9"]!==undefined?ch["9"]:ch["8"];
     const slot=dev.wheel.find(w=>v>=w[0] && (w[1]===0||v<=w[1])) || dev.wheel[0];
     if(slot){const c=slot[2]; r=c&255; g=(c>>8)&255; b=(c>>16)&255;}
     if(dim===0) dim=0.85;
@@ -856,7 +875,7 @@ $("scSave").onclick=()=>{
       (d.wheel||[]).forEach((w,i)=>{const c=w[2],r=c&255,g=(c>>8)&255,b=(c>>16)&255;
         const dist=(r-scColor[0])**2+(g-scColor[1])**2+(b-scColor[2])**2;
         if(dist<bd){bd=dist;best=w[0];}});
-      v["8"]=best;
+      v["9"]=best;
     } else {v["21"]=Math.round(scColor[0]*inten);v["22"]=Math.round(scColor[1]*inten);v["23"]=Math.round(scColor[2]*inten);v["24"]=0;v["25"]=0;}
     if(strobe>0) v["16"]=strobe;
     if(posScene&&posScene.values[d.name]){
