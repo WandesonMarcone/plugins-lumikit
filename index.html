@@ -51,11 +51,13 @@
       <span class="sub" id="fpsHint"></span>
     </div>
     <div class="row"><input type="range" id="seek" min="0" max="1000" value="0"><span class="sub" id="frameInfo"></span></div>
+    <canvas id="wave" style="width:100%;height:54px;background:#0a0f1c;border:1px solid var(--line);border-radius:10px"></canvas>
     <div id="scenes"></div>
     <div class="row">
       <label>Arquivo .show<input type="file" id="showFile" accept=".show,.show_backup,.xml"></label>
       <label>Cenário .3dlocation<input type="file" id="locFile" accept=".3dlocation,.xml"></label>
       <label>Música (MP3)<input type="file" id="audioFile" accept="audio/*"></label>
+      <label>Forma de onda (.lumikitdata)<input type="file" id="waveFile" accept=".lumikitdata"></label>
     </div>
     <div class="note">Sem música escolhida, a timeline roda no relógio interno. Com o MP3, ela sincroniza com o áudio e eu mostro o FPS que casa com a duração da música.</div>
   </div>
@@ -958,6 +960,33 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
   ["editPanel","visPanel","recPanel","scenePanel","remotePanel"].forEach(id=>$(id).classList.add("hidden"));
   if(!was){b.classList.add("on");$(b.dataset.tab).click();}
 });
+let waveData=null;
+function setWave(buf){
+  const v=new Int32Array(buf); waveData=[];
+  for(let i=0;i+1<v.length;i+=2) waveData.push(Math.max(Math.abs(v[i]),Math.abs(v[i+1]))/32768);
+  drawWave();
+}
+function drawWave(){
+  const c=$("wave"),g=c.getContext("2d"),W=c.clientWidth,H=c.clientHeight;
+  if(!W) return; const dpr=Math.min(2,devicePixelRatio||1);
+  if(c.width!==W*dpr){c.width=W*dpr;c.height=H*dpr;}
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  if(!waveData){g.fillStyle="#9fb0cc";g.font="12px system-ui";g.fillText("Forma de onda: abra o .lumikitdata da música",10,20);return;}
+  g.fillStyle="#3d6fd1";
+  const n=waveData.length;
+  for(let x=0;x<W;x++){
+    const i=Math.floor(x/W*n), h=Math.max(1,waveData[i]*(H-8));
+    g.fillRect(x,(H-h)/2,1,h);
+  }
+  const px=W*Math.min(1,playT/duration());
+  g.strokeStyle="#ffb020";g.lineWidth=2;g.beginPath();g.moveTo(px,0);g.lineTo(px,H);g.stroke();
+}
+setInterval(drawWave,200);
+$("wave").onclick=e=>{const r=e.target.getBoundingClientRect();playT=duration()*(e.clientX-r.left)/r.width;
+  if(audio.src)audio.currentTime=playT;};
+$("waveFile").onchange=async e=>{const f=e.target.files[0];if(f)setWave(await f.arrayBuffer());};
+if(DEMO.wave) setWave(Uint8Array.from(atob(DEMO.wave),c=>c.charCodeAt(0)).buffer);
+
 loadShow(DEMO,DEMO.devices.length?"Seu show “Time Code” já carregado de exemplo":"Abra o seu arquivo .show e a música para começar");
 requestAnimationFrame(loop);
 </script>
