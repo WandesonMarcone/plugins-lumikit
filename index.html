@@ -1,0 +1,1070 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Lumikit Viewer — protótipo</title>
+<style>
+  :root{color-scheme:dark;--bg:#0b0e14;--panel:#141a26;--line:#26314a;--txt:#eef2ff;--mut:#9fb0cc;--acc:#ffb020}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--txt)}
+  header{padding:10px 14px 6px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+  h1{font-size:17px;margin:0} .sub{color:var(--mut);font-size:12px}
+  #stage{position:relative;height:56dvh;min-height:340px;background:#05070c;touch-action:none;overflow:hidden}
+  canvas{width:100%;height:100%;display:block}
+  #hud{position:absolute;left:10px;top:10px;background:rgba(10,14,22,.72);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font-size:12px;pointer-events:none}
+  #hud b{color:var(--acc)}
+  .bar{padding:10px 14px;display:grid;gap:9px;background:var(--panel);border-top:1px solid var(--line)}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  button,select,input[type=file]{background:#1d2740;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px}
+  button.primary{background:var(--acc);color:#1a1200;border-color:var(--acc);font-weight:700;min-width:92px}
+  button.on{outline:2px solid var(--acc)}
+  input[type=range]{flex:1;accent-color:var(--acc);min-width:120px}
+  label{font-size:12px;color:var(--mut);display:grid;gap:3px}
+  label input[type=range]{width:150px}
+  #scenes{display:flex;gap:6px;flex-wrap:wrap;min-height:24px}
+  .chip{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:3px 8px;color:var(--mut)}
+  .chip b{color:var(--txt)}
+  .hidden{display:none!important}
+  .note{font-size:12px;color:var(--mut);line-height:1.45}
+  @media(min-width:900px){#stage{height:68dvh}.bar{grid-template-columns:1fr 1fr;align-items:start}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Lumikit Viewer <span class="sub">protótipo</span></h1><div class="sub" id="showName">Seu show “Time Code” já carregado de exemplo</div></div>
+  <div class="sub" id="clock">0:00.0</div>
+</header>
+
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="hud"><b id="hudTl">—</b><br><span id="hudInfo">arraste para girar · pinça para zoom</span></div>
+</div>
+
+<div class="bar">
+  <div style="display:grid;gap:9px">
+    <div class="row">
+      <button class="primary" id="playBtn">▶ Tocar</button>
+      <select id="tlSel" aria-label="Timeline"></select>
+      <label>FPS
+        <select id="fpsSel"><option>25</option><option>33</option><option>40</option></select>
+      </label>
+      <span class="sub" id="fpsHint"></span>
+    </div>
+    <div class="row"><input type="range" id="seek" min="0" max="1000" value="0"><span class="sub" id="frameInfo"></span></div>
+    <div id="scenes"></div>
+    <div class="row">
+      <label>Arquivo .show<input type="file" id="showFile" accept=".show,.show_backup,.xml"></label>
+      <label>Cenário .3dlocation<input type="file" id="locFile" accept=".3dlocation,.xml"></label>
+      <label>Música (MP3)<input type="file" id="audioFile" accept="audio/*"></label>
+    </div>
+    <div class="note">Sem música escolhida, a timeline roda no relógio interno. Com o MP3, ela sincroniza com o áudio e eu mostro o FPS que casa com a duração da música.</div>
+  </div>
+
+  <div style="display:grid;gap:9px">
+    <div class="row" id="tabs" style="position:sticky;bottom:0;background:#0d1322;padding:8px 0;z-index:5">
+      <button data-tab="editBtn">Editar 3D</button>
+      <button data-tab="visBtn">Aparelhos</button>
+      <button data-tab="recBtn">Timecode</button>
+      <button data-tab="sceneBtn">Cena</button>
+      <button data-tab="remoteBtn">Notebook</button>
+    </div>
+    <div class="row">
+      <button id="editBtn" class="hidden">✎ Editar 3D</button>
+      <button id="labelsBtn" class="on">Nomes</button>
+      <button id="visBtn">Aparelhos visíveis</button>
+      <button id="camBtn">Câmera: centro</button>
+    </div>
+    <div id="editPanel" class="hidden" style="display:grid;gap:9px">
+      <div class="row"><select id="selObj" style="flex:1"></select></div>
+      <div class="row">
+        <label>Esq ↔ Dir (X)<input type="range" id="edX" min="-16" max="16" step="0.1"></label>
+        <label>Altura (Y)<input type="range" id="edY" min="0" max="11" step="0.1"></label>
+        <label>Fundo ↔ Frente (Z)<input type="range" id="edZ" min="-13" max="16" step="0.1"></label>
+      </div>
+      <div class="row">
+        <button id="exportBtn">Exportar edições</button>
+        <button id="resetBtn">Desfazer edições</button>
+        <span class="sub" id="editInfo"></span>
+      </div>
+      <div class="note">As edições ficam salvas neste aparelho. Exportar gera um arquivo com as novas posições; gravar de volta no <b>.show</b> é a próxima fase, com validação reabrindo no Lumikit.</div>
+    </div>
+    <div id="visPanel" class="hidden" style="display:grid;gap:6px">
+      <div class="note">Desmarque o aparelho que você não usa (quebrado, dentro do altar, etc.) e ele some da visualização. Fica salvo neste aparelho e não apaga nada do seu arquivo.</div>
+      <div id="visList" style="display:flex;gap:6px;flex-wrap:wrap;max-height:170px;overflow:auto"></div>
+    </div>
+    <div class="row"><button id="recBtn">● Criar timecode</button><span class="sub">grave tocando as cenas com a música</span></div>
+    <div id="recPanel" class="hidden" style="display:grid;gap:9px">
+      <div class="row">
+        <input id="recName" placeholder="Nome da música / timecode" style="flex:1;background:#1d2740;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px">
+        <label>Duração (min)<input id="recMin" type="number" min="0" max="30" step="0.1" value="5" style="width:76px;background:#1d2740;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px"></label>
+      </div>
+      <div class="row">
+        <label>Página de cenas<select id="recPage"></select></label>
+        <label>Intensidade <span id="recIntVal">100%</span><input type="range" id="recInt" min="5" max="100" value="100"></label>
+        <label>Fade (s)<input id="recFade" type="number" min="0" max="5" step="0.1" value="0.3" style="width:64px;background:#1d2740;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:8px"></label>
+      </div>
+      <div id="recScenes" style="display:flex;gap:6px;flex-wrap:wrap;max-height:150px;overflow:auto"></div>
+      <canvas id="lanes" style="width:100%;height:110px;background:#0a0f1c;border:1px solid var(--line);border-radius:10px"></canvas>
+      <div class="row">
+        <button class="primary" id="recStart">● Gravar</button>
+        <button id="recClear">Limpar gravação</button>
+        <button id="recExport">Exportar .show editado</button>
+        <span class="sub" id="recInfo"></span>
+      </div>
+      <div class="note">Como gravar: escolha a música no MP3 acima (a duração entra sozinha), aperte <b>Gravar</b> e vá tocando nas cenas no ritmo — tocar de novo desliga a cena, com o fade que você definir. Ao parar, o timecode entra na lista de timelines pra você assistir no 3D. Para exportar, abra antes o seu arquivo <b>.show</b> original: o aplicativo gera uma <b>cópia nova</b> com a timeline dentro, sem tocar no original. Confira a cópia no Lumikit antes de usar no culto.</div>
+    </div>
+    <div class="row"><button id="sceneBtn">+ Criar cena</button><button id="remoteBtn">▶ Play no notebook (mesma rede)</button></div>
+    <div id="scenePanel" class="hidden" style="display:grid;gap:9px">
+      <div class="row">
+        <input id="scName" placeholder="Nome da cena nova" style="flex:1;background:#1d2740;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px">
+        <label>Grupo<select id="scGroup"></select></label>
+      </div>
+      <div class="row" id="scColors"></div>
+      <div class="row">
+        <label>Intensidade <span id="scIntVal">100%</span><input type="range" id="scInt" min="5" max="100" value="100"></label>
+        <label>Strobo <span id="scStrobeVal">0%</span><input type="range" id="scStrobe" min="0" max="100" value="0"></label>
+        <label>Posição (de cena existente)<select id="scPos"><option value="">— manter —</option></select></label>
+      </div>
+      <div class="row"><button class="primary" id="scSave">Salvar cena</button><span class="sub" id="scInfo"></span></div>
+      <div class="note">Só o essencial que você já usa: grupo de aparelhos, cor, intensidade, strobo e posição copiada de uma cena que já existe no arquivo — nada de movimento novo. A cena salva entra na paleta do gravador de timecode e vai junto no <b>.show editado</b> exportado.</div>
+    </div>
+    <div id="remotePanel" class="hidden" style="display:grid;gap:9px">
+      <div class="row">
+        <input id="remoteIp" placeholder="IP do notebook (ex.: 192.168.0.12)" style="flex:1;background:#1d2740;color:var(--txt);border:1px solid var(--line);border-radius:10px;padding:9px 12px;font-size:14px">
+        <button class="primary" id="remoteOpen">Abrir controle do Lumikit</button>
+      </div>
+      <div class="note">Funciona só na <b>mesma rede</b>: notebook cabeado no roteador e celular no Wi-Fi desse mesmo roteador conta como mesma rede. No Lumikit, ative em <b>Opções → Opções gerais → Permitir conexões remotas</b>; o IP do notebook aparece na barra superior da janela principal. Aí é só digitar o IP aqui e abrir — abre o controle remoto oficial do Lumikit no navegador do celular, com cenas, playback e cues. Se o botão da timeline não aparecer lá, crie uma vez no Lumikit uma janela personalizada com o acionamento da timeline: ela aparece no controle remoto.</div>
+    </div>
+    <div class="note">Protótipo de visualização: valores das cenas e intensidade do timecode vêm do seu arquivo. Efeitos gerados em tempo real pelo Lumikit (movimentos “wizard”) ainda não são reproduzidos.</div>
+  </div>
+</div>
+
+<audio id="audio" preload="auto"></audio>
+<script>
+"use strict";
+const DEMO = {"devices": [], "objects": [], "env": {}, "timelines": [{"name": "Abra seu arquivo .show acima", "framecount": 250, "bpm": "120", "audio": "", "tracks": []}], "states": {}};
+const $ = id => document.getElementById(id);
+const cv = $("cv"), ctx = cv.getContext("2d");
+let show = null, tlIndex = 2, playing = false, playT = 0, lastNow = null, fps = 25;
+let cam = {yaw:0, pitch:0.32, dist:30, tx:0, ty:2.2, tz:-2};
+let showLabels = true, editing = false, selected = null, originalShowText = null, originalShowName = "";
+let hiddenFixtures=new Set(JSON.parse(localStorage.getItem("lumikit-hidden")||"[]"));
+const edits = JSON.parse(localStorage.getItem("lumikit-edits-v1") || "{}");
+
+function b64bytes(s){const bin=atob(s);const b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);return b;}
+function hexbytes(h){const b=new Uint8Array(h.length/2);for(let i=0;i<b.length;i++)b[i]=parseInt(h.substr(i*2,2),16);return b;}
+function normalize(data){
+  data.timelines.forEach(tl=>tl.tracks.forEach(t=>{ if(typeof t.frames==="string") t.frames=b64bytes(t.frames); }));
+  return data;
+}
+function applyEdits(){
+  if(!show) return;
+  show.devices.forEach(d=>{ if(d.pos && edits[d.name]) Object.assign(d.pos, edits[d.name]); });
+  show.objects.forEach(o=>{ if(edits["obj:"+o.name]) Object.assign(o, edits["obj:"+o.name]); });
+}
+function parseShow(text){
+  const doc = new DOMParser().parseFromString(text, "text/xml");
+  const root = doc.documentElement;
+  const loc = root.querySelector("locations > location");
+  const pos = {};
+  loc.querySelectorAll("fixturesConfig > fixtureConfig").forEach(fc=>{
+    const cfg={}; fc.querySelectorAll("config > item").forEach(i=>cfg[i.getAttribute("name")]=parseFloat(i.getAttribute("value"))||0);
+    pos[fc.getAttribute("fixtureName")] = {"pos.x":cfg["pos.x"],"pos.y":cfg["pos.y"],"pos.z":cfg["pos.z"],turnangle:cfg.turnangle||0,pitchangle:cfg.pitchangle||0,rollangle:cfg.rollangle||0};
+  });
+  const devices=[...root.querySelectorAll("devices > device")].map(d=>{
+    const wheel=[...d.querySelectorAll("colori > parameter")].map(p=>[+p.getAttribute("value"),+p.getAttribute("maxvalue"),+p.getAttribute("colori"),p.getAttribute("name")]);
+    return {name:d.getAttribute("name"),model:d.getAttribute("model")||"",pan:d.getAttribute("PanAvailable")==="True",tilt:d.getAttribute("TiltAvailable")==="True",pos:pos[d.getAttribute("name")]||null,wheel};
+  });
+  const objects=[];
+  root.querySelectorAll("gl3dobject > config").forEach(cfgEl=>{
+    const d={}; cfgEl.querySelectorAll("item").forEach(i=>d[i.getAttribute("name")]=i.getAttribute("value"));
+    if(!d.filename) return;
+    objects.push({name:d.name||"",lib:d.library||"",file:d.filename,x:+d["pos.x"]||0,y:+d["pos.y"]||0,z:+d["pos.z"]||0,sx:+d["scale.x"]||1,sy:+d["scale.y"]||1,sz:+d["scale.z"]||1,turn:+d.turnangle||0,pitch:+d.pitchangle||0});
+  });
+  const env={}; const envEl=loc.querySelector("environment");
+  if(envEl) for(const a of envEl.attributes) env[a.name]=a.value;
+  const timelines=[], referenced=new Set();
+  root.querySelectorAll("timelines > timeline").forEach(tl=>{
+    const tracks=[...tl.querySelectorAll(":scope > track")].map(t=>{
+      referenced.add(t.getAttribute("pageIndex")+":"+t.getAttribute("sceneIndex"));
+      return {page:+t.getAttribute("pageIndex"),scene:+t.getAttribute("sceneIndex"),frames:hexbytes(t.getAttribute("frames")||"")};
+    });
+    timelines.push({name:tl.getAttribute("name"),framecount:+tl.getAttribute("framecount"),bpm:tl.getAttribute("bpm"),audio:(tl.getAttribute("audiofile")||"").split("\\").pop(),tracks});
+  });
+  const states={};
+  root.querySelectorAll("states > state").forEach(s=>{
+    const key=s.getAttribute("stageIndex")+":"+s.getAttribute("stateIndex");
+    const values={};
+    s.querySelectorAll("item[deviceName]").forEach(it=>{
+      if(it.getAttribute("active")==="0") return;
+      (values[it.getAttribute("deviceName")] ||= {})[it.getAttribute("paramId")] = +it.getAttribute("value");
+    });
+    const wizColor=[]; s.querySelectorAll("wizard").forEach(w=>{const c=w.getAttribute("Color")||"";const m=c.match(/List=([^,]*)/);if(m&&m[1])wizColor.push(m[1]);});
+    const wizSine=[...s.querySelectorAll("wizard")].some(w=>((w.getAttribute("Dimmer")||"")+(w.getAttribute("Dimmers")||"")).includes("EffectId=3"));
+    states[key]={name:s.getAttribute("name")||"",values,wizards:s.querySelectorAll("wizard").length,wizColor,wizSine};
+  });
+  return {devices,objects,env,timelines,states};
+}
+function inferMissingPositions(){
+  // aparelhos sem posição no 3D (0,0) são colocados pela ordem dos irmãos de mesmo prefixo
+  const groups={};
+  show.devices.forEach(d=>{
+    const m=d.name.match(/^(.*?)(\d+)$/); if(!m) return;
+    (groups[m[1]] ||= []).push({d,n:+m[2]});
+  });
+  Object.values(groups).forEach(list=>{
+    list.sort((a,b)=>a.n-b.n);
+    const valid=list.filter(x=>x.d.pos && !(x.d.pos["pos.x"]===0&&x.d.pos["pos.y"]===0));
+    list.forEach((x,i)=>{
+      if(x.d.pos && !(x.d.pos["pos.x"]===0&&x.d.pos["pos.y"]===0)) return;
+      if(valid.length>=2){
+        const before=[...valid].reverse().find(v=>v.n<x.n), after=valid.find(v=>v.n>x.n);
+        let px,py,pz;
+        if(before&&after){const t=(x.n-before.n)/(after.n-before.n);
+          px=before.d.pos["pos.x"]+(after.d.pos["pos.x"]-before.d.pos["pos.x"])*t;
+          py=before.d.pos["pos.y"]; pz=before.d.pos["pos.z"];}
+        else{const ref=before||after, step=2.1*(before?1:-1);
+          px=ref.d.pos["pos.x"]+step*Math.abs(x.n-ref.n); py=ref.d.pos["pos.y"]; pz=ref.d.pos["pos.z"];}
+        x.d.pos={"pos.x":px,"pos.y":py,"pos.z":pz,turnangle:0,pitchangle:0,rollangle:180,inferred:true};
+      } else if(valid.length===1){
+        const r=valid[0].d.pos;
+        x.d.pos={"pos.x":r["pos.x"]+2.1*(x.n-valid[0].n),"pos.y":r["pos.y"],"pos.z":r["pos.z"],turnangle:0,pitchangle:0,rollangle:180,inferred:true};
+      } else {
+        x.d.pos={"pos.x":-4+2.5*i,"pos.y":0.35,"pos.z":-9.5,turnangle:0,pitchangle:40,rollangle:180,inferred:true};
+      }
+    });
+  });
+  const fog=show.devices.find(d=>/fog|fumaca/i.test(d.name+" "+d.model));
+  if(fog&&!fog.pos) fog.pos={"pos.x":10.5,"pos.y":0.35,"pos.z":-8,turnangle:0,pitchangle:0,rollangle:0,inferred:true};
+}
+function loadShow(data,label){
+  show = normalize(data); inferMissingPositions(); applyEdits();
+  $("showName").textContent = label;
+  const sel=$("tlSel"); sel.innerHTML="";
+  show.timelines.forEach((tl,i)=>{const o=document.createElement("option");o.value=i;o.textContent=tl.name;sel.appendChild(o);});
+  tlIndex = Math.min(2, show.timelines.length-1); sel.value=tlIndex;
+  buildEditList(); playT=0; updateHud();
+}
+function tl(){ return show.timelines[tlIndex]; }
+function duration(){ return tl().framecount / fps; }
+function fmt(t){const m=Math.floor(t/60),s=t-m*60;return m+":"+s.toFixed(1).padStart(4,"0");}
+
+// ---- luz por aparelho no frame atual ----
+function fixtureLights(frame){
+  const out={};
+  for(const track of tl().tracks){
+    const inten = frame < track.frames.length ? track.frames[frame]/100 : 0;
+    if(inten<=0) continue;
+    const st = show.states[track.page+":"+track.scene];
+    if(!st) continue;
+    for(const [devName,vals] of Object.entries(st.values)){
+      const L = out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0};
+      if(st.wizColor&&st.wizColor.length&&(!L.wiz||inten>L.wiz.inten)) L.wiz={list:st.wizColor,inten};
+      if(st.wizSine) L.sine=Math.max(L.sine||0,inten);
+      for(const [pid,v] of Object.entries(vals)){
+        if(pid==="1"){L.panV+=v*inten;L.panW+=inten;}
+        else if(pid==="2"){L.tiltV+=v*inten;L.tiltW+=inten;}
+        else L.ch[pid]=Math.max(L.ch[pid]||0, v*inten);
+      }
+    }
+  }
+  return out;
+}
+function lightColor(dev,L){
+  if(!L) return null;
+  const ch=L.ch;
+  let dim = (ch["11"]||0)/255;
+  let r=0,g=0,b=0;
+  if(ch["21"]!==undefined||ch["22"]!==undefined||ch["23"]!==undefined){
+    r=ch["21"]||0; g=ch["22"]||0; b=ch["23"]||0;
+    const w=ch["24"]||0, a=ch["25"]||0;
+    r+=w+a; g+=w+a*0.55; b+=w;
+  } else if(dev.pan && ch["8"]!==undefined){
+    const v=ch["8"];
+    const slot=dev.wheel.find(w=>v>=w[0] && (w[1]===0||v<=w[1])) || dev.wheel[0];
+    if(slot){const c=slot[2]; r=c&255; g=(c>>8)&255; b=(c>>16)&255;}
+    if(dim===0) dim=0.85;
+  } else if(ch["5"]!==undefined||ch["6"]!==undefined){ // COB quente/frio
+    const warm=ch["5"]||0, cold=ch["6"]||0;
+    dim=Math.max(warm,cold)/255; r=warm+cold*0.75; g=warm*0.72+cold*0.85; b=warm*0.42+cold;
+  } else if(ch["-5"]!==undefined||ch["-8"]!==undefined){ // BRUT
+    const warm=Math.max(ch["-6"]||0,ch["-5"]||0), cold=Math.max(ch["-8"]||0,ch["-7"]||0);
+    r=warm+cold*0.75; g=warm*0.72+cold*0.85; b=warm*0.42+cold;
+    if(dim===0) dim=Math.max(warm,cold)/255;
+  }
+  if(L.wiz){ // cor do efeito wizard (ex.: curva vermelha/azul da cena)
+    const named={red:[255,30,30],blue:[40,80,255],white:[255,255,255],ambar:[255,170,40],amber:[255,170,40],yellow:[255,220,40],green:[40,255,90],purple:[170,60,255],pink:[255,80,180],cyan:[40,220,255],orange:[255,120,30]};
+    const list=L.wiz.list.flatMap(s=>s.split(/[;|]/)).map(s=>s.trim().replace(/[$_]/g,"").toLowerCase()).filter(s=>named[s]);
+    if(list.length){const c=named[list[Math.floor(playT*1.5)%list.length]];r=c[0];g=c[1];b=c[2];if(dim<0.25)dim=0.85*L.wiz.inten;}
+  }
+  if(L.sine) dim*=0.45+0.55*(0.5+0.5*Math.sin(playT*2.2+(dev.name.length*1.7)));
+  const m=Math.max(r,g,b,1);
+  return {r:Math.min(255,r/m*255),g:Math.min(255,g/m*255),b:Math.min(255,b/m*255),dim:Math.min(1,dim)};
+}
+
+// ---- projeção 3D simples ----
+function project(p,W,H){
+  // câmera na plateia (z positivo) olhando para o palco (z negativo)
+  let x=p[0]-cam.tx, y=p[1]-cam.ty, z=p[2]-cam.tz;
+  const cy=Math.cos(cam.yaw), sy=Math.sin(cam.yaw);
+  let x1=x*cy - z*sy;          // direita da tela
+  let zc=x*sy + z*cy;          // em direção à câmera
+  const cp=Math.cos(cam.pitch), sp=Math.sin(cam.pitch);
+  let y2=y*cp - zc*sp;         // cima da tela
+  const d=cam.dist - (y*sp + zc*cp); // distância até a câmera: palco longe, plateia perto
+  if(d<1) return null;
+  const s=Math.min(W,H)*1.15/d;
+  return [W/2 + x1*s, H/2 - y2*s, d, s];
+}
+function line(a,b,W,H,style,width=1){
+  const pa=project(a,W,H), pb=project(b,W,H); if(!pa||!pb) return;
+  ctx.strokeStyle=style; ctx.lineWidth=width; ctx.beginPath(); ctx.moveTo(pa[0],pa[1]); ctx.lineTo(pb[0],pb[1]); ctx.stroke();
+}
+function poly(points,W,H,fill){
+  const ps=points.map(p=>project(p,W,H)); if(ps.some(p=>!p)) return;
+  ctx.fillStyle=fill; ctx.beginPath(); ps.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1])); ctx.closePath(); ctx.fill();
+}
+function box(cx,cy,cz,hx,hy,hz,W,H,fill,stroke){
+  const c=[[-hx,-hy,-hz],[hx,-hy,-hz],[hx,hy,-hz],[-hx,hy,-hz],[-hx,-hy,hz],[hx,-hy,hz],[hx,hy,hz],[-hx,hy,hz]].map(v=>[cx+v[0],cy+v[1],cz+v[2]]);
+  const faces=[[0,1,2,3],[4,5,6,7],[0,1,5,4],[2,3,7,6],[0,3,7,4],[1,2,6,5]];
+  faces.map(f=>({f,d:f.reduce((s,i)=>s+(project(c[i],W,H)?.[2]||0),0)})).sort((a,b)=>b.d-a.d)
+    .forEach(({f})=>{poly(f.map(i=>c[i]),W,H,fill);
+      for(let i=0;i<4;i++) line(c[f[i]],c[f[(i+1)%4]],W,H,stroke,1);});
+}
+function fixtureType(dev){
+  const s=(dev.name+" "+dev.model).toLowerCase();
+  if(dev.pan||s.includes("moving")) return "moving";
+  if(s.includes("brut")) return "brut";
+  if(s.includes("cob")) return "cob";
+  if(s.includes("fog")||s.includes("fumaca")) return "fog";
+  return "par";
+}
+function aimTarget(dev,p,L){
+  if(dev.pan){
+    const pan=L&&L.panW?L.panV/L.panW:128, tilt=L&&L.tiltW?L.tiltV/L.tiltW:128;
+    const az=(pan/255-0.5)*2.4, el=0.55-(tilt/255)*1.15;
+    return [p[0]+Math.sin(az)*Math.cos(el)*13, Math.max(0,p[1]+Math.sin(el)*13), p[2]+Math.cos(az)*Math.cos(el)*13];
+  }
+  const type=fixtureType(dev);
+  if(type==="brut") return [p[0]*0.55,1.6,6];
+  if(type==="cob") return [p[0]*0.6,0.6,-7];
+  const dir=p[2]<-4?1:-1;
+  return [p[0]*0.72,0.4,p[2]+dir*8.5];
+}
+function lensCircle(center,radiusM,W,H,col,dim){
+  const pp=project(center,W,H); if(!pp) return;
+  const r=Math.max(2.5,pp[3]*radiusM);
+  ctx.fillStyle="#0a0f1a"; ctx.strokeStyle="rgba(190,205,240,.75)"; ctx.lineWidth=1.4;
+  ctx.beginPath(); ctx.arc(pp[0],pp[1],r,0,7); ctx.fill(); ctx.stroke();
+  if(col&&dim>0.02){
+    const g=ctx.createRadialGradient(pp[0],pp[1],0,pp[0],pp[1],r);
+    g.addColorStop(0,`rgba(255,255,255,${0.85*dim})`);
+    g.addColorStop(0.45,`rgba(${col.r},${col.g},${col.b},${0.9*dim})`);
+    g.addColorStop(1,`rgba(${col.r},${col.g},${col.b},0.15)`);
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(pp[0],pp[1],r*0.92,0,7); ctx.fill();
+  }
+}
+function drawFixture(dev,L,W,H){
+  const p=[dev.pos["pos.x"],dev.pos["pos.y"],dev.pos["pos.z"]];
+  const pp=project(p,W,H); if(!pp) return;
+  const col=lightColor(dev,L), dim=col?col.dim:0, type=fixtureType(dev);
+  const target=aimTarget(dev,p,L);
+  const dirv=[target[0]-p[0],target[1]-p[1],target[2]-p[2]];
+  const dl=Math.hypot(...dirv)||1, dir=dirv.map(v=>v/dl);
+  const body="#182238", edge="rgba(175,195,240,.7)";
+  if(type==="moving"){
+    const hang=p[1]>4;
+    box(p[0],p[1]+(hang?0.28:-0.28),p[2],0.24,0.13,0.24,W,H,body,edge); // base
+    const head=[p[0]+dir[0]*0.22,p[1]+dir[1]*0.22-(hang?0.18:-0.05),p[2]+dir[2]*0.22];
+    // garfo (yoke): dois braços da base até a cabeça
+    const side=[dir[2],0,-dir[0]];
+    for(const s of [-1,1])
+      line([p[0]+side[0]*0.3*s,p[1]+(hang?0.18:-0.18),p[2]+side[2]*0.3*s],
+           [head[0]+side[0]*0.3*s,head[1],head[2]+side[2]*0.3*s],W,H,edge,2.2);
+    box(head[0],head[1],head[2],0.21,0.24,0.21,W,H,"#1e2a47",edge); // cabeça
+    lensCircle([head[0]+dir[0]*0.24,head[1]+dir[1]*0.24,head[2]+dir[2]*0.24],0.15,W,H,col,dim);
+  } else if(type==="brut"){
+    box(p[0],p[1],p[2],0.58,0.38,0.17,W,H,body,edge); // painel
+    line([p[0],p[1]-0.38,p[2]],[p[0],Math.max(0,p[1]-1.2),p[2]],W,H,edge,2); // suporte
+    for(const ox of [-0.29,0.29]) for(const oy of [-0.19,0.19])
+      lensCircle([p[0]+ox,p[1]+oy,p[2]+0.19],0.155,W,H,col,dim);
+  } else if(type==="cob"){
+    const back=[p[0]-dir[0]*0.35,p[1]-dir[1]*0.35+0.15,p[2]-dir[2]*0.35];
+    box(back[0],back[1],back[2],0.3,0.3,0.3,W,H,body,edge);
+    lensCircle([p[0]+dir[0]*0.12,p[1]+dir[1]*0.12,p[2]+dir[2]*0.12],0.27,W,H,col,dim);
+    // barn doors
+    const lp=project([p[0]+dir[0]*0.12,p[1]+dir[1]*0.12,p[2]+dir[2]*0.12],W,H);
+    if(lp){const r=Math.max(4,lp[3]*0.34);ctx.strokeStyle=edge;ctx.lineWidth=1.6;
+      ctx.strokeRect(lp[0]-r,lp[1]-r,r*2,r*2);}
+  } else if(type==="fog"){
+    box(p[0],p[1],p[2],0.45,0.3,0.65,W,H,body,edge);
+    const fp=project([p[0],p[1]+0.45,p[2]],W,H);
+    if(fp){ctx.fillStyle="rgba(200,215,245,.5)";ctx.font="11px system-ui";ctx.fillText("fumaça",fp[0]-18,fp[1]);}
+  } else { // par LED: canhão com lente e garfo
+    const back=[p[0]-dir[0]*0.32,p[1]-dir[1]*0.32+0.12,p[2]-dir[2]*0.32];
+    box(back[0],back[1],back[2],0.19,0.19,0.19,W,H,body,edge);
+    line([back[0],back[1]+0.19,back[2]],[p[0],p[1]+0.42,p[2]],W,H,edge,1.8);
+    lensCircle([p[0]+dir[0]*0.1,p[1]+dir[1]*0.1,p[2]+dir[2]*0.1],0.185,W,H,col,dim);
+  }
+  if(dev.pos.inferred){
+    ctx.fillStyle="rgba(255,176,32,.9)"; ctx.font="10px system-ui";
+    ctx.fillText("posição estimada",pp[0]+8,pp[1]-8);
+  }
+  if(editing && selected===dev.name){ctx.strokeStyle="#ffb020";ctx.lineWidth=2;ctx.beginPath();ctx.arc(pp[0],pp[1],Math.max(14,pp[3]*0.55),0,7);ctx.stroke();}
+  if(showLabels){ctx.fillStyle="rgba(230,238,255,.88)";ctx.font="10px system-ui";ctx.fillText(dev.name,pp[0]+10,pp[1]+3);}
+}
+function draw(){
+  if(show&&window.__threeReady){
+    if(window.__builtShow!==show){window.__buildThree(show,fixtureType);window.__builtShow=show;}
+    const fr=Math.min(tl().framecount-1,Math.max(0,Math.floor(playT*fps)));
+    if(window.__updateThree(show,fixtureLights(fr),lightColor,aimTarget,hiddenFixtures,showLabels,cam)){
+      cv.style.display="none"; updateScenes(fr); return;
+    }
+  }
+  const W=cv.clientWidth,H=cv.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
+  if(cv.width!==W*dpr){cv.width=W*dpr;cv.height=H*dpr;}
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  const grad=ctx.createLinearGradient(0,0,0,H); grad.addColorStop(0,"#0a0f1c"); grad.addColorStop(1,"#05070c");
+  ctx.fillStyle=grad; ctx.fillRect(0,0,W,H);
+  if(!show) return;
+  const env=show.env, ew=(+env.width||18)/2, ed=+env.depth||32, eh=+env.height||7;
+  // piso e paredes
+  poly([[-ew,0,-12],[ew,0,-12],[ew,0,ed-12],[-ew,0,ed-12]],W,H,"#111827");
+  for(let x=-ew;x<=ew;x+=3) line([x,0,-12],[x,0,ed-12],W,H,"rgba(120,140,180,.13)");
+  for(let z=-12;z<=ed-12;z+=4) line([-ew,0,z],[ew,0,z],W,H,"rgba(120,140,180,.13)");
+  poly([[-ew,0,-12],[ew,0,-12],[ew,eh,-12],[-ew,eh,-12]],W,H,"#0d1424");
+  line([-ew,eh,-12],[ew,eh,-12],W,H,"rgba(150,170,220,.35)",1.5);
+  // palco e tela
+  const sw=(+env.stagewidth||12)/2, sd=+env.stagedepth||5, sh=+env.stageheight||0.6;
+  box(0,sh/2,-12+sd/2+2,sw,sh/2,sd/2,W,H,"#000000","rgba(120,130,150,.35)");
+  if(env.screen==="True") poly([[-2,2.2,-11.8],[2,2.2,-11.8],[2,5.2,-11.8],[-2,5.2,-11.8]],W,H,"#0a1220");
+  // fileiras de cadeiras da plateia
+  if(env.seating==="True") for(let row=0;row<9;row++){
+    const z=3.5+row*1.7;
+    for(let x=-7.5;x<=7.5;x+=1.05){
+      if(Math.abs(x)<0.8) continue;
+      const p=project([x,0.55,z],W,H); if(!p) continue;
+      ctx.fillStyle="rgba(52,66,98,.55)";
+      ctx.fillRect(p[0]-p[3]*0.22,p[1]-p[3]*0.3,p[3]*0.44,p[3]*0.34);
+    }
+  }
+  // objetos do cenário
+  for(const o of show.objects){
+    if(o.name.startsWith("c_wall")||o.name.startsWith("c_floor")||o.name.startsWith("c_roof")||o.name==="c_stage1") continue;
+    if(o.file.startsWith("Straight_")){
+      const len=parseFloat(o.file.match(/(\d+)m/)?.[1]||4), horiz=Math.abs(Math.sin((o.turn||0)*Math.PI/180))<0.5;
+      const dx=horiz?len/2:0, dz=horiz?0:len/2;
+      for(const oy of [-0.15,0.15]) for(const oz of [-0.15,0.15])
+        line([o.x-dx,o.y+oy,o.z-dz+oz],[o.x+dx,o.y+oy,o.z+dz+oz],W,H,"rgba(190,200,225,.55)",1.4);
+      for(let i=-2;i<=2;i++){const t=i/2; line([o.x+dx*t,o.y-0.15,o.z+dz*t-0.15],[o.x+dx*t,o.y+0.15,o.z+dz*t+0.15],W,H,"rgba(190,200,225,.35)");}
+    } else if(o.file.includes("Speaker")||o.file.includes("DJ")){
+      box(o.x,o.y+0.5,o.z,0.45*o.sx,0.6*o.sy,0.45*o.sz,W,H,"#151d2e","rgba(170,190,235,.5)");
+    } else if(o.file.startsWith("Band")||o.file.startsWith("People")){
+      const p=project([o.x,o.y,o.z],W,H); if(p){ctx.fillStyle="#2a3550";ctx.beginPath();ctx.arc(p[0],p[1]-p[3]*0.55,p[3]*0.16,0,7);ctx.fill();
+        line([o.x,o.y-0.1,o.z],[o.x,o.y-1.1,o.z],W,H,"#2a3550",Math.max(2,p[3]*0.14));}
+    } else if(o.file==="Objects_cube"){
+      box(o.x,o.y,o.z,Math.max(0.3,o.sx),Math.max(0.3,o.sy),Math.max(0.3,o.sz),W,H,"rgba(30,40,64,.85)","rgba(150,170,220,.35)");
+    } else if(o.file.startsWith("Cube_")){
+      box(o.x,o.y,o.z,0.25,0.25,0.25,W,H,"#1a2338","rgba(190,200,225,.5)");
+    } else if(o.file.includes("guard_rail")){
+      line([o.x-1,o.y+0.9,o.z],[o.x+1,o.y+0.9,o.z],W,H,"rgba(170,190,235,.6)",2);
+    }
+    if(editing && selected==="obj:"+o.name){const p=project([o.x,o.y,o.z],W,H); if(p){ctx.strokeStyle="#ffb020";ctx.lineWidth=2;ctx.beginPath();ctx.arc(p[0],p[1],14,0,7);ctx.stroke();}}
+  }
+  // feixes e aparelhos
+  const frame=Math.min(tl().framecount-1, Math.max(0,Math.floor(playT*fps)));
+  const lights=fixtureLights(frame);
+  const beams=[];
+  for(const dev of show.devices){
+    if(!dev.pos||hiddenFixtures.has(dev.name)) continue;
+    const p=[dev.pos["pos.x"],dev.pos["pos.y"],dev.pos["pos.z"]];
+    const L=lights[dev.name], col=lightColor(dev,L);
+    if(col && col.dim>0.02 && fixtureType(dev)!=="fog"){
+      beams.push({dev,p,target:aimTarget(dev,p,L),col});
+    }
+  }
+  beams.sort((a,b)=>(project(b.p,W,H)?.[2]||0)-(project(a.p,W,H)?.[2]||0));
+  ctx.globalCompositeOperation="lighter";
+  for(const b of beams){
+    const pp=project(b.p,W,H), tp=project(b.target,W,H); if(!pp||!tp) continue;
+    const bw={moving:0.8,brut:2.1,cob:1.15,par:1.3}[fixtureType(b.dev)]||1.2; const bAlpha=fixtureType(b.dev)==="cob"?0.35:1;
+    const rad=Math.max(6,tp[3]*bw);
+    const g=ctx.createRadialGradient(tp[0],tp[1],0,tp[0],tp[1],rad);
+    g.addColorStop(0,`rgba(${b.col.r},${b.col.g},${b.col.b},${0.5*b.col.dim*bAlpha})`);
+    g.addColorStop(1,`rgba(${b.col.r},${b.col.g},${b.col.b},0)`);
+    ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(tp[0],tp[1],rad,rad*0.42,0,0,7); ctx.fill();
+    const perp=[-(tp[1]-pp[1]),tp[0]-pp[0]], pl=Math.hypot(...perp)||1;
+    ctx.fillStyle=`rgba(${b.col.r},${b.col.g},${b.col.b},${0.16*b.col.dim*bAlpha})`;
+    ctx.beginPath(); ctx.moveTo(pp[0],pp[1]);
+    ctx.lineTo(tp[0]+perp[0]/pl*rad*0.8,tp[1]+perp[1]/pl*rad*0.8);
+    ctx.lineTo(tp[0]-perp[0]/pl*rad*0.8,tp[1]-perp[1]/pl*rad*0.8);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.globalCompositeOperation="source-over";
+  for(const dev of show.devices){
+    if(!dev.pos||hiddenFixtures.has(dev.name)) continue;
+    drawFixture(dev,lights[dev.name],W,H);
+  }
+  updateScenes(frame);
+}
+let lastSceneKey="";
+function updateScenes(frame){
+  const active=[];
+  for(const t of tl().tracks){
+    const v=frame<t.frames.length?t.frames[frame]:0;
+    if(v>0){const st=show.states[t.page+":"+t.scene]; active.push((st?st.name||("P"+t.page+" C"+t.scene):"")+"|"+v);}
+  }
+  const key=active.join(";");
+  if(key===lastSceneKey) return; lastSceneKey=key;
+  $("scenes").innerHTML=active.length?active.map(a=>{const[n,v]=a.split("|");return `<span class="chip"><b>${n}</b> ${v}%</span>`;}).join(""):'<span class="chip">nenhuma cena ativa neste frame</span>';
+}
+function updateHud(){
+  $("hudTl").textContent=tl().name;
+  $("clock").textContent=fmt(playT)+" / "+fmt(duration());
+  $("frameInfo").textContent="frame "+Math.floor(playT*fps)+" de "+tl().framecount+" · "+tl().tracks.length+" trilhas";
+  if(document.activeElement!==$("seek")) $("seek").value=Math.round(playT/duration()*1000);
+}
+function loop(now){
+  if(playing){
+    const audio=$("audio");
+    if(audio.src && !audio.paused) playT=audio.currentTime;
+    else if(lastNow) playT+=(now-lastNow)/1000;
+    if(playT>=duration()){playT=duration(); setPlaying(false);}
+  }
+  lastNow=now; draw(); updateHud();
+  requestAnimationFrame(loop);
+}
+function setPlaying(on){
+  playing=on; $("playBtn").textContent=on?"⏸ Pausar":"▶ Tocar";
+  const audio=$("audio");
+  if(audio.src){ if(on){audio.currentTime=playT; audio.play().catch(()=>{});} else audio.pause(); }
+}
+$("playBtn").onclick=()=>{ if(playT>=duration()) playT=0; setPlaying(!playing); };
+$("seek").oninput=e=>{playT=e.target.value/1000*duration(); const a=$("audio"); if(a.src) a.currentTime=playT;};
+$("tlSel").onchange=e=>{tlIndex=+e.target.value; playT=0; lastSceneKey=""; updateHud();};
+$("fpsSel").onchange=e=>{fps=+e.target.value; updateHud();};
+$("showFile").onchange=async e=>{
+  const f=e.target.files[0]; if(!f) return;
+  try{ originalShowText = await f.text(); originalShowName = f.name; loadShow(parseShow(originalShowText), "Arquivo: "+f.name); }
+  catch(err){ alert("Não consegui ler esse .show: "+err.message); }
+};
+$("locFile").onchange=async e=>{
+  const f=e.target.files[0]; if(!f||!show) return;
+  try{
+    const doc=new DOMParser().parseFromString(await f.text(),"text/xml");
+    const loc=doc.querySelector("location"); if(!loc) throw new Error("sem elemento location");
+    let moved=0;
+    loc.querySelectorAll("fixturesConfig > fixtureConfig").forEach(fc=>{
+      const dev=show.devices.find(d=>d.name===fc.getAttribute("fixtureName")); if(!dev) return;
+      const cfg={}; fc.querySelectorAll("config > item").forEach(i=>cfg[i.getAttribute("name")]=parseFloat(i.getAttribute("value"))||0);
+      dev.pos={"pos.x":cfg["pos.x"],"pos.y":cfg["pos.y"],"pos.z":cfg["pos.z"],turnangle:cfg.turnangle||0,pitchangle:cfg.pitchangle||0,rollangle:cfg.rollangle||0};
+      moved++;
+    });
+    const objs=[];
+    loc.querySelectorAll("gl3dobject > config").forEach(cfgEl=>{
+      const d={}; cfgEl.querySelectorAll("item").forEach(i=>d[i.getAttribute("name")]=i.getAttribute("value"));
+      if(d.filename) objs.push({name:d.name||"",lib:d.library||"",file:d.filename,x:+d["pos.x"]||0,y:+d["pos.y"]||0,z:+d["pos.z"]||0,sx:+d["scale.x"]||1,sy:+d["scale.y"]||1,sz:+d["scale.z"]||1,turn:+d.turnangle||0,pitch:+d.pitchangle||0});
+    });
+    if(objs.length) show.objects=objs;
+    inferMissingPositions(); buildEditList();
+    $("showName").textContent=`Cenário aplicado: ${f.name} (${moved} aparelhos, ${objs.length} objetos)`;
+  }catch(err){ alert("Não consegui ler esse .3dlocation: "+err.message); }
+};
+$("audioFile").onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const a=$("audio"); a.src=URL.createObjectURL(f);
+  a.onloadedmetadata=()=>{
+    const sug=tl().framecount/a.duration;
+    $("fpsHint").innerHTML=`música ${fmt(a.duration)} · FPS que casa: ${sug.toFixed(1)} <button id="useFps" style="padding:4px 8px;font-size:12px">usar esse FPS</button>`;
+    $("recMin").value=(a.duration/60).toFixed(2);
+    $("useFps").onclick=()=>{fps=sug;updateHud();$("fpsHint").textContent=`FPS ajustado para ${sug.toFixed(1)} — timeline e música com a mesma duração`;};
+  };
+};
+$("labelsBtn").onclick=e=>{showLabels=!showLabels;e.target.classList.toggle("on",showLabels);};
+const cams=[["centro",{yaw:0,pitch:0.16,dist:21,tx:0,ty:3.1,tz:-4}],["lateral",{yaw:-1.12,pitch:0.14,dist:20,tx:0,ty:3,tz:-4.5}]];
+let camI=0;
+$("camBtn").onclick=e=>{camI=(camI+1)%cams.length;Object.assign(cam,cams[camI][1]);e.target.textContent="Câmera: "+cams[camI][0];};
+
+// câmera por toque/mouse
+const pointers=new Map(); let pinchD=0;
+cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);});
+cv.addEventListener("pointermove",e=>{
+  if(!pointers.has(e.pointerId)) return;
+  const prev=pointers.get(e.pointerId); pointers.set(e.pointerId,[e.clientX,e.clientY]);
+  if(pointers.size===1){cam.yaw-=(e.clientX-prev[0])*0.006; cam.pitch=Math.max(-0.2,Math.min(1.35,cam.pitch+(e.clientY-prev[1])*0.005));}
+  else if(pointers.size===2){
+    const pts=[...pointers.values()], d=Math.hypot(pts[0][0]-pts[1][0],pts[0][1]-pts[1][1]);
+    if(pinchD) cam.dist=Math.max(10,Math.min(60,cam.dist*pinchD/d));
+    pinchD=d;
+  }
+});
+const endPointer=e=>{pointers.delete(e.pointerId);pinchD=0;};
+cv.addEventListener("pointerup",endPointer); cv.addEventListener("pointercancel",endPointer);
+cv.addEventListener("wheel",e=>{e.preventDefault();cam.dist=Math.max(10,Math.min(60,cam.dist*(e.deltaY>0?1.08:0.92)));},{passive:false});
+
+// edição
+function buildEditList(){
+  const sel=$("selObj"); sel.innerHTML="";
+  const g1=document.createElement("optgroup"); g1.label="Aparelhos";
+  show.devices.filter(d=>d.pos).forEach(d=>{const o=document.createElement("option");o.value=d.name;o.textContent=d.name;g1.appendChild(o);});
+  const g2=document.createElement("optgroup"); g2.label="Objetos do cenário";
+  show.objects.forEach(o=>{const op=document.createElement("option");op.value="obj:"+o.name;op.textContent=o.name+" ("+o.file+")";g2.appendChild(op);});
+  sel.append(g1,g2); selected=sel.value; syncSliders();
+}
+function selectedPos(){
+  if(!selected) return null;
+  if(selected.startsWith("obj:")){const o=show.objects.find(x=>"obj:"+x.name===selected);return o?{get:()=>[o.x,o.y,o.z],set:(x,y,z)=>{o.x=x;o.y=y;o.z=z;edits[selected]={x,y,z};}}:null;}
+  const d=show.devices.find(x=>x.name===selected);
+  return d&&d.pos?{get:()=>[d.pos["pos.x"],d.pos["pos.y"],d.pos["pos.z"]],set:(x,y,z)=>{d.pos["pos.x"]=x;d.pos["pos.y"]=y;d.pos["pos.z"]=z;edits[selected]={"pos.x":x,"pos.y":y,"pos.z":z};}}:null;
+}
+function syncSliders(){
+  const sp=selectedPos(); if(!sp) return;
+  const[x,y,z]=sp.get(); $("edX").value=x; $("edY").value=y; $("edZ").value=z;
+  $("editInfo").textContent=`${selected.replace("obj:","")} · X ${x.toFixed(1)} Y ${y.toFixed(1)} Z ${z.toFixed(1)}`;
+}
+$("editBtn").onclick=e=>{editing=!editing;e.target.classList.toggle("on",editing);$("editPanel").classList.toggle("hidden",!editing);};
+$("selObj").onchange=e=>{selected=e.target.value;syncSliders();};
+["edX","edY","edZ"].forEach(id=>$(id).oninput=()=>{
+  const sp=selectedPos(); if(!sp) return;
+  sp.set(+$("edX").value,+$("edY").value,+$("edZ").value);
+  localStorage.setItem("lumikit-edits-v1",JSON.stringify(edits)); syncSliders();
+});
+$("exportBtn").onclick=()=>{
+  const blob=new Blob([JSON.stringify({show:tl().name,edits},null,2)],{type:"application/json"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download="lumikit-edicoes-3d.json"; a.click();
+};
+$("resetBtn").onclick=()=>{localStorage.removeItem("lumikit-edits-v1");location.reload();};
+
+// ---- criar timecode pelo celular ----
+let recording=false, recTracks=new Map(), recActive=new Map(), recFramecount=0, recStartT=0;
+const REC_FPS=25;
+function recSceneKeys(){
+  return Object.keys(show.states).sort((a,b)=>{
+    const [pa,sa]=a.split(":").map(Number),[pb,sb]=b.split(":").map(Number);
+    return pa-pb||sa-sb;
+  });
+}
+function buildRecPalette(){
+  const pages=[...new Set(recSceneKeys().map(k=>+k.split(":")[0]))].sort((a,b)=>a-b);
+  const sel=$("recPage"); sel.innerHTML="";
+  pages.forEach(pg=>{const o=document.createElement("option");o.value=pg;o.textContent="Página "+pg;sel.appendChild(o);});
+  sel.value=pages.includes(1)?1:pages[0];
+  renderRecScenes();
+}
+function renderRecScenes(){
+  const pg=$("recPage").value, box=$("recScenes"); box.innerHTML="";
+  recSceneKeys().filter(k=>k.split(":")[0]===pg).forEach(k=>{
+    const st=show.states[k];
+    const b=document.createElement("button");
+    b.textContent=(st.name||("Cena "+k.split(":")[1]))+" · "+k.replace(":",":");
+    b.style.padding="8px 10px"; b.style.fontSize="13px";
+    if(recActive.has(k)) b.classList.add("on");
+    b.onclick=()=>{
+      if(recActive.has(k)) recActive.get(k).target=0;
+      else recActive.set(k,{cur:0,target:+$("recInt").value});
+      b.classList.toggle("on",recActive.get(k).target>0);
+    };
+    box.appendChild(b);
+  });
+}
+$("recPage").onchange=renderRecScenes;
+$("recInt").oninput=e=>{$("recIntVal").textContent=e.target.value+"%";
+  recActive.forEach(v=>{if(v.target>0)v.target=+e.target.value;});};
+$("recBtn").onclick=e=>{
+  const p=$("recPanel"), open=p.classList.toggle("hidden")===false;
+  e.target.classList.toggle("on",open);
+  if(open&&show) buildRecPalette();
+};
+function drawLanes(){
+  const c=$("lanes"), g=c.getContext("2d");
+  const W=c.clientWidth,H=c.clientHeight,dpr=Math.min(2,devicePixelRatio||1);
+  if(c.width!==W*dpr){c.width=W*dpr;c.height=H*dpr;}
+  g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,W,H);
+  const keys=[...recTracks.keys()];
+  if(!keys.length||!recFramecount){g.fillStyle="#9fb0cc";g.font="12px system-ui";g.fillText("As trilhas gravadas aparecem aqui",10,20);return;}
+  const lh=Math.min(16,(H-8)/keys.length);
+  keys.forEach((k,row)=>{
+    const frames=recTracks.get(k), y=4+row*lh;
+    g.fillStyle="#9fb0cc"; g.font="9px system-ui";
+    g.fillText((show.states[k]?.name||k).slice(0,14),2,y+lh-3);
+    g.fillStyle="#ffb020";
+    let run=-1;
+    for(let i=0;i<=recFramecount;i++){
+      const on=i<recFramecount&&frames[i]>0;
+      if(on&&run<0)run=i;
+      if(!on&&run>=0){
+        const x1=86+(W-92)*run/recFramecount, x2=86+(W-92)*i/recFramecount;
+        g.globalAlpha=0.85; g.fillRect(x1,y+1,Math.max(1.5,x2-x1),lh-3); g.globalAlpha=1;
+        run=-1;
+      }
+    }
+  });
+  const px=86+(W-92)*Math.min(1,playT/(recFramecount/REC_FPS));
+  g.strokeStyle="#fff"; g.beginPath(); g.moveTo(px,0); g.lineTo(px,H); g.stroke();
+}
+setInterval(()=>{if(!$("recPanel").classList.contains("hidden"))drawLanes();},250);
+function sampleRecording(){
+  if(!recording) return;
+  const frame=Math.floor(playT*REC_FPS);
+  const fade=Math.max(0.01,+$("recFade").value||0.3);
+  const step=100/(fade*REC_FPS);
+  recActive.forEach((v,k)=>{
+    v.cur+=Math.max(-step,Math.min(step,v.target-v.cur));
+    if(!recTracks.has(k)) recTracks.set(k,new Uint8Array(recFramecount));
+    if(frame<recFramecount) recTracks.get(k)[frame]=Math.round(v.cur);
+    if(v.target===0&&v.cur<=0) recActive.delete(k);
+  });
+  if(playT>=recFramecount/REC_FPS) stopRecording();
+}
+setInterval(sampleRecording,1000/REC_FPS);
+function stopRecording(){
+  recording=false; setPlaying(false);
+  $("recStart").textContent="● Gravar";
+  const name=$("recName").value.trim()||"Timecode novo";
+  const tracks=[...recTracks.entries()]
+    .filter(([,f])=>f.some(v=>v>0))
+    .map(([k,f])=>{const[page,scene]=k.split(":").map(Number);
+      let end=f.length; while(end>0&&f[end-1]===0)end--;
+      return {page,scene,frames:f.slice(0,end)};});
+  if(!tracks.length){$("recInfo").textContent="Nada gravado — toque nas cenas durante a gravação.";return;}
+  const existing=show.timelines.findIndex(t=>t.name===name);
+  const entry={name,framecount:recFramecount,bpm:"120",audio:"",tracks,created:true};
+  if(existing>=0) show.timelines[existing]=entry; else show.timelines.push(entry);
+  const sel=$("tlSel"); sel.innerHTML="";
+  show.timelines.forEach((t,i)=>{const o=document.createElement("option");o.value=i;o.textContent=t.name;sel.appendChild(o);});
+  tlIndex=show.timelines.indexOf(entry); sel.value=tlIndex; playT=0; lastSceneKey="";
+  fps=REC_FPS; $("fpsSel").value="25";
+  $("recInfo").textContent=`Gravado: “${name}” com ${tracks.length} trilhas. Aperte Tocar para assistir no 3D.`;
+  drawLanes();
+}
+$("recStart").onclick=()=>{
+  if(recording){stopRecording();return;}
+  const mins=parseFloat($("recMin").value)||5;
+  recFramecount=Math.round(mins*60*REC_FPS);
+  recTracks=new Map(); recActive=new Map(); renderRecScenes();
+  recording=true; playT=0; setPlaying(true);
+  $("recStart").textContent="■ Parar e salvar";
+  $("recInfo").textContent="Gravando… toque nas cenas no ritmo da música.";
+};
+$("recClear").onclick=()=>{recTracks=new Map();recActive=new Map();renderRecScenes();drawLanes();$("recInfo").textContent="Gravação limpa.";};
+$("recExport").onclick=()=>{
+  const entry=show.timelines[tlIndex];
+  if(!originalShowText){alert("Para exportar, abra primeiro o seu arquivo .show original no seletor acima. O aplicativo gera uma cópia nova com esta timeline dentro, sem tocar no original.");return;}
+  const doc=new DOMParser().parseFromString(originalShowText,"text/xml");
+  const timelinesEl=doc.querySelector("timelines");
+  if(!timelinesEl){alert("Não achei a seção de timelines nesse .show.");return;}
+  [...timelinesEl.children].filter(t=>t.getAttribute("name")===entry.name).forEach(t=>t.remove());
+  const tlEl=doc.createElement("timeline");
+  tlEl.setAttribute("name",entry.name); tlEl.setAttribute("tag","");
+  tlEl.setAttribute("audiofile",""); tlEl.setAttribute("framecount",entry.framecount);
+  tlEl.setAttribute("forcemasterbpm","false"); tlEl.setAttribute("bpm","120");
+  tlEl.setAttribute("bpmx100","12000"); tlEl.setAttribute("bpmdiv","1");
+  tlEl.setAttribute("midiid","0"); tlEl.setAttribute("mididata1","0");
+  entry.tracks.forEach(t=>{
+    const tr=doc.createElement("track");
+    tr.setAttribute("pageIndex",t.page); tr.setAttribute("sceneIndex",t.scene);
+    tr.setAttribute("frames",[...t.frames].map(v=>v.toString(16).padStart(2,"0").toUpperCase()).join(""));
+    tlEl.appendChild(tr);
+  });
+  const cm=doc.createElement("controlMarks");
+  const ct1=doc.createElement("controlTrack"); ct1.setAttribute("inUseData",""); cm.appendChild(ct1);
+  const cs=doc.createElement("controlScenes");
+  const ct2=doc.createElement("controlTrack"); ct2.setAttribute("inUseData",""); cs.appendChild(ct2);
+  tlEl.append(cm,cs); timelinesEl.appendChild(tlEl);
+  const xml="\ufeff"+new XMLSerializer().serializeToString(doc);
+  const blob=new Blob([xml],{type:"application/octet-stream"});
+  const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
+  a.download=originalShowName.replace(/\.show.*$/i,"")+" - editado.show"; a.click();
+  $("recInfo").textContent="Cópia exportada com a timeline “"+entry.name+"”. Abra no Lumikit para conferir antes de usar.";
+};
+
+$("visBtn").onclick=e=>{
+  const open=$("visPanel").classList.toggle("hidden")===false;
+  e.target.classList.toggle("on",open);
+  if(!open||!show) return;
+  const box=$("visList"); box.innerHTML="";
+  show.devices.filter(d=>d.pos).forEach(d=>{
+    const b=document.createElement("button");
+    const sync=()=>{b.textContent=(hiddenFixtures.has(d.name)?"○ ":"● ")+d.name;b.classList.toggle("on",!hiddenFixtures.has(d.name));};
+    b.style.padding="7px 10px"; b.style.fontSize="13px"; sync();
+    b.onclick=()=>{hiddenFixtures.has(d.name)?hiddenFixtures.delete(d.name):hiddenFixtures.add(d.name);
+      localStorage.setItem("lumikit-hidden",JSON.stringify([...hiddenFixtures])); sync();};
+    box.appendChild(b);
+  });
+};
+
+// ---- criar cena essencial ----
+let scColor=[255,30,30], createdScenes=[];
+const SC_COLORS=[["Vermelho",[255,30,30]],["Azul",[40,80,255]],["Verde",[40,255,90]],["Branco",[255,255,255]],["Âmbar",[255,170,40]],["Roxo",[170,60,255]],["Rosa",[255,80,180]],["Ciano",[40,220,255]]];
+$("scColors").innerHTML=SC_COLORS.map(([n,c],i)=>`<button data-i="${i}" class="${i===0?"on":""}" style="padding:8px 10px"><span style="display:inline-block;width:12px;height:12px;border-radius:50%;background:rgb(${c});vertical-align:-1px"></span> ${n}</button>`).join("");
+$("scColors").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  scColor=SC_COLORS[+b.dataset.i][1];
+  $("scColors").querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b));
+});
+$("scInt").oninput=e=>$("scIntVal").textContent=e.target.value+"%";
+$("scStrobe").oninput=e=>$("scStrobeVal").textContent=e.target.value+"%";
+$("sceneBtn").onclick=e=>{
+  const open=$("scenePanel").classList.toggle("hidden")===false;
+  e.target.classList.toggle("on",open); if(!open||!show) return;
+  const groups=[...new Set(show.devices.filter(d=>d.pos).map(d=>d.name.replace(/\d+$/,"")))];
+  $("scGroup").innerHTML=groups.map(g=>`<option>${g}</option>`).join("");
+  const posScenes=Object.entries(show.states).filter(([,s])=>Object.values(s.values).some(v=>v["1"]!==undefined));
+  $("scPos").innerHTML='<option value="">— manter —</option>'+posScenes.map(([k,s])=>`<option value="${k}">${s.name||k} (${k})</option>`).join("");
+};
+$("scSave").onclick=()=>{
+  const name=$("scName").value.trim()||"Cena nova";
+  const group=$("scGroup").value, inten=+$("scInt").value/100, strobe=Math.round(+$("scStrobe").value/100*255);
+  const posKey=$("scPos").value, posScene=posKey?show.states[posKey]:null;
+  const values={};
+  show.devices.filter(d=>d.pos&&d.name.replace(/\d+$/,"")===group).forEach(d=>{
+    const v={"11":Math.round(255*inten)};
+    const type=fixtureType(d);
+    if(type==="cob"){v["5"]=Math.round(255*inten);v["6"]=Math.round(200*inten);}
+    else if(type==="brut"){v["-5"]=Math.round(255*inten);v["-6"]=Math.round(255*inten);}
+    else if(d.pan){
+      let best=0,bd=1e9;
+      (d.wheel||[]).forEach((w,i)=>{const c=w[2],r=c&255,g=(c>>8)&255,b=(c>>16)&255;
+        const dist=(r-scColor[0])**2+(g-scColor[1])**2+(b-scColor[2])**2;
+        if(dist<bd){bd=dist;best=w[0];}});
+      v["8"]=best;
+    } else {v["21"]=Math.round(scColor[0]*inten);v["22"]=Math.round(scColor[1]*inten);v["23"]=Math.round(scColor[2]*inten);v["24"]=0;v["25"]=0;}
+    if(strobe>0) v["16"]=strobe;
+    if(posScene&&posScene.values[d.name]){
+      ["1","2"].forEach(pid=>{if(posScene.values[d.name][pid]!==undefined)v[pid]=posScene.values[d.name][pid];});
+    }
+    values[d.name]=v;
+  });
+  let page=12, idx=0;
+  while(show.states[page+":"+idx]){idx++;if(idx>15){page++;idx=0;}}
+  const key=page+":"+idx;
+  show.states[key]={name,values,wizards:0,wizColor:[],created:true};
+  createdScenes.push(key);
+  $("scInfo").textContent=`Cena “${name}” salva em ${key} — já aparece no gravador de timecode.`;
+  if(!$("recPanel").classList.contains("hidden")) buildRecPalette();
+};
+// exportar tambem as cenas criadas
+const _origExport=$("recExport").onclick;
+$("recExport").onclick=()=>{
+  if(!originalShowText||!createdScenes.length){_origExport();return;}
+  const doc=new DOMParser().parseFromString(originalShowText,"text/xml");
+  const statesEl=doc.querySelector("states");
+  createdScenes.forEach(key=>{
+    const [page,idx]=key.split(":"); const st=show.states[key];
+    [...statesEl.children].filter(s=>s.getAttribute("stageIndex")===page&&s.getAttribute("stateIndex")===idx).forEach(s=>s.remove());
+    const el=doc.createElement("state");
+    el.setAttribute("name",st.name); el.setAttribute("stageIndex",page); el.setAttribute("stateIndex",idx);
+    el.setAttribute("uicolor","32768"); el.setAttribute("image",""); el.setAttribute("timerDelay","0");
+    el.setAttribute("superfastLEDMode","0"); el.setAttribute("triggered","false"); el.setAttribute("superfastLEDConfig","");
+    Object.entries(st.values).forEach(([dev,vals])=>Object.entries(vals).forEach(([pid,v])=>{
+      const it=doc.createElement("item");
+      it.setAttribute("deviceName",dev); it.setAttribute("paramId",pid);
+      it.setAttribute("active","1"); it.setAttribute("value",v); el.appendChild(it);
+    }));
+    statesEl.appendChild(el);
+  });
+  originalShowText=new XMLSerializer().serializeToString(doc);
+  _origExport();
+};
+// ---- play no notebook (mesma rede) ----
+$("remoteBtn").onclick=e=>{
+  const open=$("remotePanel").classList.toggle("hidden")===false;
+  e.target.classList.toggle("on",open);
+  $("remoteIp").value=localStorage.getItem("lumikit-ip")||"";
+};
+$("remoteOpen").onclick=()=>{
+  const ip=$("remoteIp").value.trim().replace(/^https?:\/\//,"").replace(/\/$/,"");
+  if(!ip){alert("Digite o IP do notebook — ele aparece na barra superior do Lumikit.");return;}
+  localStorage.setItem("lumikit-ip",ip);
+  window.open("http://"+(ip.includes(":")?ip:ip+":5000"),"_blank");
+};
+
+document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
+  const was=b.classList.contains("on");
+  document.querySelectorAll("#tabs button").forEach(x=>x.classList.remove("on"));
+  ["editPanel","visPanel","recPanel","scenePanel","remotePanel"].forEach(id=>$(id).classList.add("hidden"));
+  if(!was){b.classList.add("on");$(b.dataset.tab).click();}
+});
+loadShow(DEMO,"Seu show “Time Code” já carregado de exemplo");
+requestAnimationFrame(loop);
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module">
+import * as THREE from "three";
+const stageEl=document.getElementById("stage");
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(2,devicePixelRatio||1));
+renderer.domElement.style.cssText="position:absolute;inset:0;width:100%;height:100%";
+stageEl.prepend(renderer.domElement);
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x05070c);
+scene.fog=new THREE.Fog(0x05070c,34,70);
+const camera=new THREE.PerspectiveCamera(52,1,0.1,120);
+scene.add(new THREE.AmbientLight(0x8899bb,0.55));
+const key=new THREE.DirectionalLight(0xffffff,0.7); key.position.set(6,14,10); scene.add(key);
+const MAT={
+  body:new THREE.MeshStandardMaterial({color:0x141a28,roughness:0.55,metalness:0.35}),
+  dark:new THREE.MeshStandardMaterial({color:0x0b0f18,roughness:0.7,metalness:0.2}),
+  altar:new THREE.MeshStandardMaterial({color:0x000000,roughness:0.95}),
+  truss:new THREE.MeshStandardMaterial({color:0x9aa7bd,roughness:0.35,metalness:0.8}),
+  floor:new THREE.MeshStandardMaterial({color:0x111827,roughness:0.9}),
+  wall:new THREE.MeshStandardMaterial({color:0x0d1424,roughness:0.95}),
+  seat:new THREE.MeshStandardMaterial({color:0x2c3a5c,roughness:0.85}),
+};
+let fixtureObjs=new Map(), builtFor=null;
+function box(w,h,d,mat,x,y,z,parent=scene){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);
+  m.position.set(x,y,z); parent.add(m); return m;
+}
+function cylBetween(a,b,r,mat,parent=scene){
+  const dir=new THREE.Vector3().subVectors(b,a), len=dir.length();
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,len,8),mat);
+  m.position.copy(a).addScaledVector(dir,0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),dir.normalize());
+  parent.add(m); return m;
+}
+function labelSprite(text){
+  const c=document.createElement("canvas"); c.width=256; c.height=48;
+  const g=c.getContext("2d"); g.font="600 26px system-ui"; g.fillStyle="rgba(230,238,255,.95)";
+  g.fillText(text,6,32);
+  const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));
+  sp.scale.set(2.4,0.45,1); return sp;
+}
+window.__buildThree=function(show,fixtureType){
+  while(scene.children.length>2) scene.remove(scene.children[2]);
+  fixtureObjs=new Map(); builtFor=show;
+  const env=show.env, ew=(+env.width||18)/2, eh=+env.height||7;
+  const floor=new THREE.Mesh(new THREE.PlaneGeometry(ew*2,34),MAT.floor);
+  floor.rotation.x=-Math.PI/2; floor.position.set(0,0,3); scene.add(floor);
+  box(ew*2,eh,0.3,MAT.wall,0,eh/2,-12.2);                       // parede do fundo
+  box(ew*2,0.25,34,MAT.wall,0,eh+1.6,3);                        // teto
+  const sw=(+env.stagewidth||12), sd=+env.stagedepth||5, sh=+env.stageheight||0.6;
+  box(sw,sh,sd,MAT.altar,0,sh/2,-12+sd/2+2);                    // ALTAR PRETO
+  box(sw*0.7,0.18,1.1,MAT.altar,0,0.09,-12+sd+2.6);             // degrau preto
+  box(4.4,3.1,0.12,new THREE.MeshStandardMaterial({color:0x0a1220,roughness:0.4,emissive:0x0a1a33,emissiveIntensity:0.5}),0,3.6,-11.9); // tela
+  for(let row=0;row<8;row++) for(let x=-7.5;x<=7.5;x+=1.05){
+    if(Math.abs(x)<0.8) continue;
+    box(0.55,0.75,0.5,MAT.seat,x,0.38,3.5+row*1.7);
+  }
+  for(const o of show.objects){
+    if(o.name.startsWith("c_wall")||o.name.startsWith("c_floor")||o.name.startsWith("c_roof")||o.name==="c_stage1") continue;
+    if(o.file.startsWith("Straight_")){
+      const len=parseFloat((o.file.match(/(\d+)m/)||[])[1]||4);
+      const horiz=Math.abs(Math.sin((o.turn||0)*Math.PI/180))<0.5;
+      const dx=horiz?len/2:0, dz=horiz?0:len/2;
+      for(const oy of [-0.16,0.16]) for(const oz of [-0.16,0.16])
+        cylBetween(new THREE.Vector3(o.x-dx,o.y+oy,o.z-dz+oz),new THREE.Vector3(o.x+dx,o.y+oy,o.z+dz+oz),0.035,MAT.truss);
+      for(let i=-4;i<=4;i++){const t=i/4;
+        cylBetween(new THREE.Vector3(o.x+dx*t,o.y-0.16,o.z+dz*t-0.16),new THREE.Vector3(o.x+dx*t,o.y+0.16,o.z+dz*t+0.16),0.02,MAT.truss);}
+    } else if(o.file.includes("Speaker")||o.file.includes("DJ")){
+      box(0.9*o.sx,1.2*o.sy,0.9*o.sz,MAT.dark,o.x,o.y+0.5,o.z);
+    } else if(o.file.startsWith("Band")||o.file.startsWith("People")){
+      const g=new THREE.Group(); g.position.set(o.x,o.y-1.1,o.z); scene.add(g);
+      const head=new THREE.Mesh(new THREE.SphereGeometry(0.17,16,12),MAT.dark); head.position.y=1.55; g.add(head);
+      const torso=new THREE.Mesh(new THREE.CylinderGeometry(0.19,0.24,0.95,12),MAT.dark); torso.position.y=0.95; g.add(torso);
+    } else if(o.file==="Objects_cube"){
+      box(Math.max(0.3,o.sx*2),Math.max(0.3,o.sy*2),Math.max(0.3,o.sz*2),
+          new THREE.MeshStandardMaterial({color:0x1a2338,roughness:0.8}),o.x,o.y,o.z);
+    }
+  }
+  for(const dev of show.devices){
+    if(!dev.pos) continue;
+    const type=fixtureType(dev);
+    const g=new THREE.Group();
+    g.position.set(dev.pos["pos.x"],dev.pos["pos.y"],dev.pos["pos.z"]);
+    scene.add(g);
+    const lensMat=new THREE.MeshStandardMaterial({color:0x111111,emissive:0x000000,roughness:0.25});
+    let head=null, lens=null;
+    if(type==="moving"){
+      const hang=g.position.y>4;
+      box(0.52,0.26,0.52,MAT.body,0,hang?0.3:-0.3,0,g);                 // base
+      for(const s of [-1,1]) box(0.09,0.62,0.3,MAT.body,0.34*s,hang?-0.05:0.05,0,g); // garfo
+      head=new THREE.Group(); head.position.y=hang?-0.18:0.18; g.add(head);
+      const skull=new THREE.Mesh(new THREE.SphereGeometry(0.3,24,18),MAT.body);
+      skull.scale.set(1,1.15,1.25); head.add(skull);                     // cabeça
+      lens=new THREE.Mesh(new THREE.CircleGeometry(0.19,24),lensMat);
+      lens.position.z=0.36; head.add(lens);
+      const rim=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.035,10,24),MAT.dark);
+      rim.position.z=0.36; head.add(rim);
+    } else if(type==="brut"){
+      box(1.25,0.85,0.3,MAT.body,0,0,0,g);
+      cylBetween(new THREE.Vector3(0,-0.4,0),new THREE.Vector3(0,-1.3,0),0.05,MAT.truss,g);
+      head=new THREE.Group(); g.add(head);
+      for(const ox of [-0.31,0.31]) for(const oy of [-0.21,0.21]){
+        const l=new THREE.Mesh(new THREE.CircleGeometry(0.17,20),lensMat);
+        l.position.set(ox,oy,0.16); head.add(l);
+      }
+      lens=head.children[0];
+    } else if(type==="cob"||type==="par"){
+      head=new THREE.Group(); g.add(head);
+      const R=type==="cob"?0.34:0.23, L=type==="cob"?0.75:0.6;
+      const can=new THREE.Mesh(new THREE.CylinderGeometry(R*0.82,R,L,24,1,true),MAT.body);
+      can.rotation.x=Math.PI/2; head.add(can);                            // corpo do canhão
+      const back=new THREE.Mesh(new THREE.CircleGeometry(R*0.82,24),MAT.dark);
+      back.position.z=-L/2; back.rotation.y=Math.PI; head.add(back);      // costas (pra plateia)
+      lens=new THREE.Mesh(new THREE.CircleGeometry(R*0.92,24),lensMat);
+      lens.position.z=L/2; head.add(lens);                                // lente (pro altar)
+      if(type==="cob") for(const [x,y,rz] of [[0,R+0.12,0],[0,-R-0.12,0],[R+0.12,0,Math.PI/2],[-R-0.12,0,Math.PI/2]]){
+        const bd=box(0.55,0.3,0.02,MAT.dark,x,y,L/2+0.12,head); bd.rotation.z=rz; // barn doors
+      }
+      box(0.08,0.5,0.08,MAT.body,0,R+0.25,-0.1,g);                        // garfo
+    } else if(type==="fog"){
+      box(0.9,0.6,1.3,MAT.body,0,0,0,g); head=g;
+    }
+    // feixe: cone do aparelho até o alvo
+    const beamMat=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,
+      blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
+    const beam=new THREE.Mesh(new THREE.CylinderGeometry(0.06,1,1,20,1,true),beamMat);
+    beam.visible=false; scene.add(beam);
+    const spot=new THREE.Mesh(new THREE.CircleGeometry(1,24),
+      new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}));
+    spot.rotation.x=-Math.PI/2; spot.position.y=0.03; scene.add(spot);
+    const label=labelSprite(dev.name); label.position.set(0.9,0.35,0); g.add(label);
+    fixtureObjs.set(dev.name,{dev,type,g,head,lensMat,beam,spot,label,
+      curTarget:new THREE.Vector3(dev.pos["pos.x"],0,dev.pos["pos.z"]+6)});
+  }
+};
+window.__updateThree=function(show,lights,lightColor,aimTarget,hiddenFixtures,showLabels,cam){
+  if(builtFor!==show) return false;
+  const W=stageEl.clientWidth,H=stageEl.clientHeight;
+  renderer.setSize(W,H,false); camera.aspect=W/H; camera.updateProjectionMatrix();
+  const target=new THREE.Vector3(cam.tx,cam.ty,cam.tz);
+  camera.position.set(
+    target.x+Math.sin(cam.yaw)*Math.cos(cam.pitch)*cam.dist,
+    target.y+Math.sin(cam.pitch)*cam.dist,
+    target.z+Math.cos(cam.yaw)*Math.cos(cam.pitch)*cam.dist);
+  camera.lookAt(target);
+  for(const [name,o] of fixtureObjs){
+    const hidden=hiddenFixtures.has(name);
+    o.g.visible=!hidden; o.label.visible=showLabels&&!hidden;
+    const L=lights[name], col=lightColor(o.dev,L);
+    const dim=col?col.dim:0;
+    const p=o.g.position;
+    const t=aimTarget(o.dev,[p.x,p.y,p.z],L);
+    const tv=new THREE.Vector3(t[0],Math.max(0.05,t[1]),t[2]);
+    o.curTarget.lerp(tv,0.18);                       // movimento suave, como o moving real
+    if(o.head&&o.type!=="fog") o.head.lookAt(o.g.worldToLocal(o.curTarget.clone()));
+    if(col&&dim>0.02&&!hidden&&o.type!=="fog"){
+      const c=new THREE.Color(col.r/255,col.g/255,col.b/255);
+      o.lensMat.emissive.copy(c); o.lensMat.emissiveIntensity=2.2*dim;
+      const from=p.clone(); if(o.head){o.head.getWorldPosition(from);}
+      const to=o.curTarget, len=from.distanceTo(to);
+      const bw={moving:0.85,brut:2.2,cob:1.5,par:1.35}[o.type]||1.2;
+      o.beam.visible=true; o.beam.material.color.copy(c);
+      o.beam.material.opacity=(o.type==="cob"?0.05:0.13)*dim;
+      o.beam.scale.set(bw,len,bw);
+      o.beam.position.copy(from).add(to).multiplyScalar(0.5);
+      o.beam.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),
+        new THREE.Vector3().subVectors(from,to).normalize());
+      o.spot.visible=true; o.spot.material.color.copy(c);
+      o.spot.material.opacity=(o.type==="cob"?0.16:0.4)*dim;
+      o.spot.scale.set(bw,bw*0.75,1); o.spot.position.set(to.x,0.04,to.z);
+    } else {
+      o.lensMat.emissiveIntensity=0; o.beam.visible=false; o.spot.visible=false;
+    }
+  }
+  renderer.render(scene,camera);
+  return true;
+};
+window.__threeReady=true;
+</script>
+</body>
+</html>
