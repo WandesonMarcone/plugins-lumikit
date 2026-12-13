@@ -284,7 +284,10 @@ $("beep").onclick=()=>{
  const o=ctx.createOscillator(),g=ctx.createGain();
  o.frequency.value=880;g.gain.value=0.2;o.connect(g);g.connect(ctx.destination);
  o.start();o.stop(ctx.currentTime+0.6);
- $("fileStatus").textContent="Se você ouviu um apito, o som do celular está ok e o problema é o arquivo MP3.";
+ if(navigator.vibrate)navigator.vibrate(200);
+ document.body.style.background="#7c3aed";
+ setTimeout(()=>document.body.style.background="",600);
+ $("fileStatus").textContent="A tela piscou roxo e o celular vibrou? Então o botão funcionou. Se mesmo assim não saiu apito, o som está preso: abra esta página no Chrome (não no navegador de dentro do app), suba o volume de mídia e desconecte Bluetooth.";
 };
 let altCtx=null,altSrc=null,altStart=0,altOffset=0,altBuf=null;
 $("altPlay").onclick=async()=>{
