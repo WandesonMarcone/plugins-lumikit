@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gerador de Janela — Plugins LumiKit</title>
+<style>
+:root{--bg:#111827;--card:#1f2937;--txt:#f9fafb;--mut:#9ca3af;--acc:#7c3aed;--ok:#16a34a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt)}
+main{max-width:900px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+button,input,select{font-size:16px;padding:12px;border-radius:12px;border:1px solid #374151;background:#111827;color:var(--txt)}
+button{background:var(--acc);border:0;font-weight:700;cursor:pointer}
+.small{color:var(--mut);font-size:14px}
+#list{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;max-height:50vh;overflow:auto}
+#list label{background:#111827;border:1px solid #374151;border-radius:12px;padding:10px;display:flex;gap:8px;align-items:center}
+#preview{display:grid;gap:6px;margin-top:10px}
+#preview div{border-radius:10px;padding:16px 6px;text-align:center;font-weight:700;color:#fff;overflow:hidden}
+</style>
+</head>
+<body>
+<main>
+<h1>🪟 Gerador de Janela Personalizada</h1>
+<p class="small">Escolha funções que já existem no seu show e monte uma janela nova num espaço vazio (janelas 3–8). Ele gera uma <b>cópia</b> do show — o original não é alterado. Confira a cópia no Lumikit antes de usar.</p>
+
+<div class="card">
+<button id="openBtn">📂 Abrir .show</button>
+<input type="file" id="file" accept=".show,.xml" hidden>
+<p id="status" class="small">Nenhum show aberto.</p>
+</div>
+
+<div class="card">
+<h2>1 · Escolha as funções</h2>
+<input id="search" placeholder="Buscar função…" style="width:100%">
+<p class="small"><span id="count">0</span> selecionada(s)</p>
+<div id="list"></div>
+</div>
+
+<div class="card">
+<h2>2 · Monte a janela</h2>
+<label>Nome da janela <input id="winName" value="Minha janela"></label><br><br>
+<label>Espaço vazio
+<select id="slot"></select></label>
+<label>Colunas
+<select id="cols"><option>3</option><option selected>4</option><option>5</option><option>6</option><option>8</option></select></label>
+<div id="preview"></div>
+<br>
+<button id="exportBtn" style="background:var(--ok)">⬇ Exportar cópia com a janela</button>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let doc=null,fileName="",efs=[];
+const col=n=>"#"+((+n||0)&0xffffff).toString(16).padStart(6,"0");
+$("openBtn").onclick=()=>$("file").click();
+$("file").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;fileName=f.name;
+ doc=new DOMParser().parseFromString(await f.text(),"text/xml");
+ efs=[];
+ for(let w=0;w<8;w++){
+  const ff=doc.querySelector("freeForm"+w);if(!ff)continue;
+  [...ff.querySelectorAll("extraFunctions > extraFunction")].forEach((ef,i)=>{
+   if(ef.getAttribute("name"))efs.push({ef,win:w,name:ef.getAttribute("name"),
+     color:ef.getAttribute("uicolor")});
+  });
+ }
+ const slot=$("slot");slot.innerHTML="";
+ for(let w=0;w<8;w++){
+  const ff=doc.querySelector("freeForm"+w);if(!ff)continue;
+  const named=[...ff.querySelectorAll("extraFunctions > extraFunction")]
+    .filter(x=>x.getAttribute("name")).length;
+  const o=document.createElement("option");o.value=w;
+  o.textContent="Janela "+(w+1)+(named?" — ocupada ("+(ff.getAttribute("freeFormName")||"sem nome")+")":" — vazia");
+  o.disabled=named>0;slot.appendChild(o);
+ }
+ const first=[...slot.options].find(o=>!o.disabled);if(first)slot.value=first.value;
+ $("status").textContent="Show aberto: "+efs.length+" funções encontradas nas janelas existentes.";
+ render();
+};
+function render(){
+ const q=$("search").value.toLowerCase();
+ $("list").innerHTML=efs.map((x,i)=>
+  (!q||x.name.toLowerCase().includes(q))?
+  `<label><input type="checkbox" data-i="${i}" ${x.sel?"checked":""}>
+   <span style="background:${col(x.color)};width:14px;height:14px;border-radius:4px;display:inline-block"></span>
+   ${x.name} <span class="small">(jan ${x.win+1})</span></label>`:"").join("");
+ document.querySelectorAll("#list input").forEach(c=>c.onchange=()=>{
+  efs[+c.dataset.i].sel=c.checked;preview();});
+ preview();
+}
+function preview(){
+ const sel=efs.filter(x=>x.sel),cols=+$("cols").value;
+ $("count").textContent=sel.length;
+ $("preview").style.gridTemplateColumns=`repeat(${cols},1fr)`;
+ $("preview").innerHTML=sel.map(x=>
+  `<div style="background:${col(x.color)==="#000000"?"#374151":col(x.color)}">${x.name}</div>`).join("");
+}
+$("search").oninput=render;$("cols").onchange=preview;
+$("exportBtn").onclick=()=>{
+ if(!doc){alert("Abra o .show primeiro.");return;}
+ const sel=efs.filter(x=>x.sel);
+ if(!sel.length){alert("Escolha pelo menos uma função.");return;}
+ const d=doc.cloneNode(true),slot=+$("slot").value,cols=+$("cols").value;
+ const ff=d.querySelector("freeForm"+slot);
+ ff.setAttribute("freeFormName",$("winName").value||"Minha janela");
+ ff.setAttribute("freeFormActive","true");
+ const controls=ff.querySelector("controls");
+ const efsBox=controls.querySelector("extraFunctions");
+ // limpa funções vazias e controles antigos do espaço
+ [...efsBox.querySelectorAll(":scope > extraFunction")].forEach(x=>x.remove());
+ [...controls.querySelectorAll(":scope > control")].forEach(x=>x.remove());
+ const inUse=efsBox.querySelector("inUse");
+ const bw=140,bh=80,gap=10;
+ sel.forEach((x,i)=>{
+  const clone=x.ef.cloneNode(true);
+  if(inUse)efsBox.insertBefore(clone,inUse);else efsBox.appendChild(clone);
+  const c=d.createElement("control");
+  c.setAttribute("left",16+(i%cols)*(bw+gap));
+  c.setAttribute("top",16+Math.floor(i/cols)*(bh+gap));
+  c.setAttribute("width",bw);c.setAttribute("height",bh);
+  c.setAttribute("tag",i);
+  c.setAttribute("MIDIFeedbackData","0");c.setAttribute("MIDIFeedbackData1","0");
+  c.setAttribute("MIDIFeedbackData2Off","0");c.setAttribute("MIDIFeedbackData2On","0");
+  c.setAttribute("MIDIFeedbackColorTable","0");
+  c.setAttribute("class","TFreeFormButtonEF");
+  c.setAttribute("extraFunctionIndex",i);
+  c.setAttribute("executePage0","false");
+  controls.appendChild(c);
+ });
+ const rows=Math.ceil(sel.length/cols);
+ ff.setAttribute("width",32+cols*(bw+gap));
+ ff.setAttribute("height",120+rows*(bh+gap));
+ ff.setAttribute("eWidth",32+cols*(bw+gap));
+ ff.setAttribute("eHeight",32+rows*(bh+gap));
+ const xml='<?xml version="1.0" encoding="UTF-8"?>\n'+new XMLSerializer().serializeToString(d);
+ const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([xml],{type:"text/xml"}));
+ a.download=fileName.replace(/\.show$/i,"")+" - janela nova.show";a.click();
+ $("status").textContent="Cópia gerada com a janela \""+$("winName").value+"\" ("+sel.length+" botões) no espaço "+(slot+1)+". Abra no Lumikit e confira antes de usar.";
+};
+</script>
+</body>
+</html>
