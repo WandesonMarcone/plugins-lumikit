@@ -1,4 +1,8 @@
-# Controle Remoto Lumikit (celular)
+# Plugins LumiKit
+
+Plugins para facilitar o uso do Lumikit SHOW: controle remoto pelo celular, janela personalizada, assistente de timecode e auditor do show.
+
+## Controle Remoto (celular)
 
 Controle remoto simples para o Lumikit SHOW, usando os WebServices oficiais do programa (porta 5000).
 Sem 3D, sem edição: só o essencial para operar longe do notebook.
