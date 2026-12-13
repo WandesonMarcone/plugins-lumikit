@@ -105,7 +105,7 @@ function project(x,y,z){
 
 function drawFixture(f,q,s,dim){
  const[x,y]=q,lit=dim>0.02,col=lit?`rgb(${s.r},${s.g},${s.b})`:"#1f2937";
- ctx.save();ctx.translate(x,y);
+ ctx.save();ctx.translate(x,y);ctx.scale(1.9,1.9);
  if(f.type===3){ // moving head: base, garfo, cabeca que gira com pan/tilt
   const pan=s&&s.pan!=null?(f.invPan?1-s.pan:s.pan):0.5;
   const tilt=s&&s.tilt!=null?(f.invTilt?1-s.tilt:s.tilt):0.5;
