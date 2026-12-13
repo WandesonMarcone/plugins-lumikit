@@ -587,8 +587,8 @@ $("camBtn").onclick=e=>{camI=(camI+1)%cams.length;Object.assign(cam,cams[camI][1
 
 // câmera por toque/mouse
 const pointers=new Map(); let pinchD=0;
-cv.addEventListener("pointerdown",e=>{cv.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);});
-cv.addEventListener("pointermove",e=>{
+document.getElementById("stage").addEventListener("pointerdown",e=>{e.currentTarget.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);});
+document.getElementById("stage").addEventListener("pointermove",e=>{
   if(!pointers.has(e.pointerId)) return;
   const prev=pointers.get(e.pointerId); pointers.set(e.pointerId,[e.clientX,e.clientY]);
   if(pointers.size===1){cam.yaw-=(e.clientX-prev[0])*0.006; cam.pitch=Math.max(-0.2,Math.min(1.35,cam.pitch+(e.clientY-prev[1])*0.005));}
@@ -599,8 +599,8 @@ cv.addEventListener("pointermove",e=>{
   }
 });
 const endPointer=e=>{pointers.delete(e.pointerId);pinchD=0;};
-cv.addEventListener("pointerup",endPointer); cv.addEventListener("pointercancel",endPointer);
-cv.addEventListener("wheel",e=>{e.preventDefault();cam.dist=Math.max(10,Math.min(60,cam.dist*(e.deltaY>0?1.08:0.92)));},{passive:false});
+document.getElementById("stage").addEventListener("pointerup",endPointer); document.getElementById("stage").addEventListener("pointercancel",endPointer);
+document.getElementById("stage").addEventListener("wheel",e=>{e.preventDefault();cam.dist=Math.max(10,Math.min(60,cam.dist*(e.deltaY>0?1.08:0.92)));},{passive:false});
 
 // edição
 function buildEditList(){
@@ -884,7 +884,7 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{
   ["editPanel","visPanel","recPanel","scenePanel","remotePanel"].forEach(id=>$(id).classList.add("hidden"));
   if(!was){b.classList.add("on");$(b.dataset.tab).click();}
 });
-loadShow(DEMO,"Seu show “Time Code” já carregado de exemplo");
+loadShow(DEMO,DEMO.devices.length?"Seu show “Time Code” já carregado de exemplo":"Abra o seu arquivo .show e a música para começar");
 requestAnimationFrame(loop);
 </script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
@@ -898,15 +898,16 @@ stageEl.prepend(renderer.domElement);
 const scene=new THREE.Scene(); scene.background=new THREE.Color(0x05070c);
 scene.fog=new THREE.Fog(0x05070c,34,70);
 const camera=new THREE.PerspectiveCamera(52,1,0.1,120);
-scene.add(new THREE.AmbientLight(0x8899bb,0.55));
-const key=new THREE.DirectionalLight(0xffffff,0.7); key.position.set(6,14,10); scene.add(key);
+scene.add(new THREE.AmbientLight(0xaabbdd,1.15));
+scene.add(new THREE.HemisphereLight(0xbfd0ff,0x1a2030,0.8));
+const key=new THREE.DirectionalLight(0xffffff,1.1); key.position.set(6,14,10); scene.add(key);
 const MAT={
-  body:new THREE.MeshStandardMaterial({color:0x141a28,roughness:0.55,metalness:0.35}),
+  body:new THREE.MeshStandardMaterial({color:0x232f47,roughness:0.55,metalness:0.35}),
   dark:new THREE.MeshStandardMaterial({color:0x0b0f18,roughness:0.7,metalness:0.2}),
   altar:new THREE.MeshStandardMaterial({color:0x000000,roughness:0.95}),
   truss:new THREE.MeshStandardMaterial({color:0x9aa7bd,roughness:0.35,metalness:0.8}),
-  floor:new THREE.MeshStandardMaterial({color:0x111827,roughness:0.9}),
-  wall:new THREE.MeshStandardMaterial({color:0x0d1424,roughness:0.95}),
+  floor:new THREE.MeshStandardMaterial({color:0x27324a,roughness:0.9}),
+  wall:new THREE.MeshStandardMaterial({color:0x1c2942,roughness:0.95}),
   seat:new THREE.MeshStandardMaterial({color:0x2c3a5c,roughness:0.85}),
 };
 let fixtureObjs=new Map(), builtFor=null;
