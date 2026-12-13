@@ -148,6 +148,7 @@ const cv = $("cv"), ctx = cv.getContext("2d");
 let show = null, tlIndex = 2, playing = false, playT = 0, lastNow = null, fps = 25;
 let cam = {yaw:0, pitch:0.32, dist:30, tx:0, ty:2.2, tz:-2};
 let showLabels = true, editing = false, selected = null, originalShowText = null, originalShowName = "";
+let recActiveEarly=null;
 let hiddenFixtures=new Set(JSON.parse(localStorage.getItem("lumikit-hidden")||"[]"));
 const edits = JSON.parse(localStorage.getItem("lumikit-edits-v1") || "{}");
 
@@ -265,11 +266,26 @@ function fixtureLights(frame){
       const L = out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0};
       if(st.wizColor&&st.wizColor.length&&(!L.wiz||inten>L.wiz.inten)) L.wiz={list:st.wizColor,inten};
       if(st.wizSine) L.sine=Math.max(L.sine||0,inten);
-      if(st.wizMove&&(!st.wizMove.sel||st.wizMove.sel.split(",").includes(devName))) L.move={...st.wizMove,inten};
+      if(st.wizMove&&(!st.wizMove.sel||!st.wizMove.sel.includes("_")||st.wizMove.sel.split(",").includes(devName))) L.move={...st.wizMove,inten};
       for(const [pid,v] of Object.entries(vals)){
         if(pid==="1"){L.panV+=v*inten;L.panW+=inten;}
         else if(pid==="2"){L.tiltV+=v*inten;L.tiltW+=inten;}
         else L.ch[pid]=Math.max(L.ch[pid]||0, v*inten);
+      }
+    }
+  }
+  if(typeof recActive!=="undefined") for(const [k,v] of recActive){
+    const st=show.states[k]; if(!st||v.cur<=0) continue;
+    const inten=v.cur/100;
+    for(const [devName,vals] of Object.entries(st.values)){
+      const L=out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0};
+      if(st.wizColor&&st.wizColor.length) L.wiz={list:st.wizColor,inten};
+      if(st.wizSine) L.sine=Math.max(L.sine||0,inten);
+      if(st.wizMove) L.move={...st.wizMove,inten};
+      for(const [pid,val] of Object.entries(vals)){
+        if(pid==="1"){L.panV+=val*inten;L.panW+=inten;}
+        else if(pid==="2"){L.tiltV+=val*inten;L.tiltW+=inten;}
+        else L.ch[pid]=Math.max(L.ch[pid]||0,val*inten);
       }
     }
   }
@@ -302,6 +318,7 @@ function lightColor(dev,L){
     const list=L.wiz.list.flatMap(s=>s.split(/[;|]/)).map(s=>s.trim().replace(/[$_]/g,"").toLowerCase()).filter(s=>named[s]);
     if(list.length){const c=named[list[Math.floor(playT*1.5)%list.length]];r=c[0];g=c[1];b=c[2];if(dim<0.25)dim=0.85*L.wiz.inten;}
   }
+  if(dim>0&&r===0&&g===0&&b===0){r=g=b=255;}
   if(L.sine) dim*=0.45+0.55*(0.5+0.5*Math.sin(playT*2.2+(dev.name.length*1.7)));
   const m=Math.max(r,g,b,1);
   return {r:Math.min(255,r/m*255),g:Math.min(255,g/m*255),b:Math.min(255,b/m*255),dim:Math.min(1,dim)};
@@ -1102,7 +1119,7 @@ window.__updateThree=function(show,lights,lightColor,aimTarget,hiddenFixtures,sh
     const t=aimTarget(o.dev,[p.x,p.y,p.z],L);
     const tv=new THREE.Vector3(t[0],Math.max(0.05,t[1]),t[2]);
     o.curTarget.lerp(tv,0.18);                       // movimento suave, como o moving real
-    if(o.head&&o.type!=="fog") o.head.lookAt(o.g.worldToLocal(o.curTarget.clone()));
+    if(o.head&&o.type!=="fog") o.head.lookAt(o.curTarget);
     if(col&&dim>0.02&&!hidden&&o.type!=="fog"){
       const c=new THREE.Color(col.r/255,col.g/255,col.b/255);
       o.lensMat.emissive.copy(c); o.lensMat.emissiveIntensity=2.2*dim;
