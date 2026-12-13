@@ -23,3 +23,6 @@ Abrir o `index.html` direto no celular e digitar o IP do notebook na tela inicia
 
 ## Janela personalizada no celular (`janela.html`)
 Reproduz as janelas personalizadas do show (janela 2 = operação ao vivo, 212 botões/20 faders; janela 1 = TimeCode) nas mesmas posições, acionando via `ff_press`/`ff_release`/`ff_change`. Copie como `janela.html` para a pasta `web` do Lumikit e abra `http://IP-DO-NOTEBOOK:5000/janela.html`. A seção "Diagnóstico da conexão" mostra as respostas de `ff_get_forms`/`ff_get_layout`/`ff_get_status` para ajuste fino após o primeiro teste.
+
+## Assistente de Timecode (`timecode.html`)
+Abrir o `.show` + MP3 (`.lumikitdata` opcional; sem ele a onda é gerada do MP3), marcar pontos da música, gravar trilhas tocando nas cenas ao vivo ou pintar trechos arrastando na onda, com fade configurável. Exporta uma **cópia nova** do `.show` com a timeline dentro (nome igual a uma existente substitui aquela na cópia; original intacto). Validar abrindo a cópia no Lumikit antes de usar.
