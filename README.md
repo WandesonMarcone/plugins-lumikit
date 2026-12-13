@@ -26,3 +26,6 @@ Reproduz as janelas personalizadas do show (janela 2 = operação ao vivo, 212 b
 
 ## Assistente de Timecode (`timecode.html`)
 Abrir o `.show` + MP3 (`.lumikitdata` opcional; sem ele a onda é gerada do MP3), marcar pontos da música, gravar trilhas tocando nas cenas ao vivo ou pintar trechos arrastando na onda, com fade configurável. Exporta uma **cópia nova** do `.show` com a timeline dentro (nome igual a uma existente substitui aquela na cópia; original intacto). Validar abrindo a cópia no Lumikit antes de usar.
+
+## Auditor do Show (`auditor.html`)
+Só leitura, funciona só no celular: abrir o `.show` e ver problemas (cena citando aparelho inexistente, trilha de timeline apontando para cena que não existe, conflito de canais DMX), avisos (timeline/trilha vazia, aparelho sem posição 3D, nome de cena repetido), mapa de canais DMX e buscador de cenas com uso nas timelines.
