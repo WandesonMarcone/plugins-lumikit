@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Auditor do Show Lumikit</title>
+<style>
+:root{--bg:#0d1117;--card:#161b22;--line:#30363d;--txt:#e6edf3;--mut:#8b949e;--acc:#2f81f7;--ok:#3fb950;--bad:#f85149;--warn:#d29922}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--txt);font:16px system-ui,sans-serif;padding:10px;padding-bottom:40px}
+h1{font-size:19px;margin:2px 0 10px}h2{font-size:15px;margin:0 0 8px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+label.file{display:block;background:var(--acc);color:#fff;font-weight:700;border-radius:12px;padding:16px;text-align:center;cursor:pointer}
+label.file input{display:none}
+.small{font-size:13px;color:var(--mut)}ul{margin:6px 0;padding-left:20px}li{margin:4px 0}
+.bad{color:var(--bad)}.warn{color:var(--warn)}.ok{color:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}
+input[type=search]{width:100%;background:#0d1117;border:1px solid var(--line);color:var(--txt);border-radius:10px;padding:12px;font-size:16px;margin-bottom:8px}
+</style></head><body>
+<h1>🔎 Auditor do Show</h1>
+<div class="card">
+ <label class="file">📄 Abrir arquivo .show<input type="file" id="f" accept=".show,.xml"></label>
+ <p class="small">Só leitura: nada é alterado. Acha problema antes do culto — cena citando aparelho que não existe, trilha vazia, aparelho sem posição no 3D, conflito de canal DMX.</p>
+ <p id="status" class="small"></p>
+</div>
+<div id="out"></div>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+$("f").onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ $("status").textContent="Examinando "+file.name+"…";
+ const doc=new DOMParser().parseFromString(await file.text(),"text/xml");
+ const devices=[...doc.querySelectorAll("devices > *")].map(d=>({
+   name:d.getAttribute("name"),model:d.getAttribute("model")||"",
+   start:+d.getAttribute("StartChannel"),count:+d.getAttribute("ChannelCount")}));
+ const devNames=new Set(devices.map(d=>d.name));
+ const scenes=[...doc.querySelectorAll("states > *")].map(st=>({
+   page:+st.getAttribute("stageIndex"),index:+st.getAttribute("stateIndex"),
+   name:st.getAttribute("name")||"",el:st}));
+ const sceneKey=new Set(scenes.map(s=>s.page+":"+s.index));
+ const timelines=[...doc.querySelectorAll("timelines > timeline")].map(t=>({
+   name:t.getAttribute("name"),audio:t.getAttribute("audiofile")||"",
+   frames:+t.getAttribute("framecount"),bpm:t.getAttribute("bpm"),
+   tracks:[...t.querySelectorAll("track")].map(tr=>({
+     page:+tr.getAttribute("pageIndex"),index:+tr.getAttribute("sceneIndex"),
+     frames:tr.getAttribute("frames")||""}))}));
+ const problems=[],warnings=[];
+ // cenas citando aparelho inexistente
+ scenes.forEach(s=>{
+   const txt=s.el.textContent||"";
+   const cited=new Set();
+   s.el.querySelectorAll("*").forEach(n=>{
+     ["deviceName","device","name"].forEach(a=>{const v=n.getAttribute&&n.getAttribute(a);
+       if(v&&/^[A-Za-z][\w ]*\d*$/.test(v))cited.add(v);});
+   });
+   (txt.match(/selected\s*=\s*([A-Za-z][\w]*(?:\s*,\s*[A-Za-z][\w]*)*)/g)||[]).forEach(m=>{
+     m.replace(/selected\s*=\s*/,"").split(",").forEach(v=>cited.add(v.trim()));});
+   cited.forEach(v=>{if(!devNames.has(v)&&v!==s.name)
+     problems.push("Cena “"+s.name+"” (página "+(s.page+1)+") cita o aparelho <b>"+esc(v)+"</b>, que não existe na lista de aparelhos.");});
+ });
+ // timelines e trilhas
+ const usedScenes=new Set();
+ timelines.forEach(t=>{
+   const empty=t.tracks.filter(tr=>!/[^0]/.test(tr.frames.replace(/0/g,""))&&!/[1-9a-f]/i.test(tr.frames));
+   if(t.tracks.length&&empty.length===t.tracks.length)
+     warnings.push("Timeline “"+esc(t.name)+"” está <b>vazia</b> (nenhuma trilha com conteúdo).");
+   else if(empty.length)
+     warnings.push("Timeline “"+esc(t.name)+"” tem "+empty.length+" trilha(s) vazia(s) de "+t.tracks.length+".");
+   t.tracks.forEach(tr=>{
+     usedScenes.add(tr.page+":"+tr.index);
+     if(!sceneKey.has(tr.page+":"+tr.index))
+       problems.push("Timeline “"+esc(t.name)+"” usa a cena página "+(tr.page+1)+" nº "+(tr.index+1)+", que não existe.");
+   });
+   if(!t.audio)warnings.push("Timeline “"+esc(t.name)+"” sem arquivo de áudio ligado.");
+ });
+ // aparelhos sem posição 3D
+ const positioned=new Set([...doc.querySelectorAll("fixtureConfig")].map(f=>f.getAttribute("fixtureName")));
+ devices.filter(d=>d.count>0&&!positioned.has(d.name)).forEach(d=>
+   warnings.push("Aparelho <b>"+esc(d.name)+"</b> sem posição no 3D (não aparece direito no Lumikit 3D)."));
+ // conflito de canais DMX
+ const ranges=devices.filter(d=>d.count>0&&d.start>=0)
+   .map(d=>({name:d.name,a:d.start,b:d.start+d.count-1})).sort((x,y)=>x.a-y.a);
+ for(let i=0;i<ranges.length;i++)for(let j=i+1;j<ranges.length;j++){
+   if(ranges[j].a<=ranges[i].b)
+     problems.push("Conflito DMX: <b>"+esc(ranges[i].name)+"</b> (canais "+(ranges[i].a+1)+"–"+(ranges[i].b+1)+") sobrepõe <b>"+esc(ranges[j].name)+"</b> (canais "+(ranges[j].a+1)+"–"+(ranges[j].b+1)+").");
+ }
+ // nomes de cena repetidos e cenas não usadas
+ const byName={};scenes.forEach(s=>{(byName[s.name.toLowerCase()]=byName[s.name.toLowerCase()]||[]).push(s);});
+ Object.values(byName).filter(a=>a.length>1&&a[0].name).forEach(a=>
+   warnings.push("Nome de cena repetido: “"+esc(a[0].name)+"” aparece "+a.length+" vezes (páginas "+a.map(s=>s.page+1).join(", ")+")."));
+ const unused=scenes.filter(s=>!usedScenes.has(s.page+":"+s.index));
+ // janelas personalizadas
+ let winInfo=[];
+ for(let i=0;i<8;i++){
+   const ff=doc.querySelector("freeForm"+i+" controls");
+   const n=ff?ff.querySelectorAll("control").length:0;
+   if(n)winInfo.push("Janela "+(i+1)+": "+n+" controles");
+ }
+ const sceneRows=scenes.map(s=>"<tr><td>"+(s.page+1)+"</td><td>"+(s.index+1)+"</td><td>"+esc(s.name)+"</td><td>"+
+   (usedScenes.has(s.page+":" +s.index)?"nas timelines":"—")+"</td></tr>").join("");
+ $("out").innerHTML=
+  '<div class="card"><h2>Resumo</h2><p class="small">'+devices.length+" aparelhos · "+scenes.length+" cenas · "+
+   timelines.length+" timelines"+(winInfo.length?" · "+winInfo.join(" · "):"")+"</p>"+
+   timelines.map(t=>'<p class="small">🎵 <b>'+esc(t.name)+"</b> — "+t.frames+" frames, BPM "+esc(t.bpm||"?")+", "+t.tracks.length+" trilhas</p>").join("")+"</div>"+
+  '<div class="card"><h2 class="'+(problems.length?"bad":"ok")+'">'+(problems.length?"❌ Problemas ("+problems.length+")":"✅ Nenhum problema grave")+"</h2>"+
+   (problems.length?"<ul>"+problems.map(p=>"<li>"+p+"</li>").join("")+"</ul>":"")+"</div>"+
+  '<div class="card"><h2 class="'+(warnings.length?"warn":"ok")+'">'+(warnings.length?"⚠️ Avisos ("+warnings.length+")":"✅ Sem avisos")+"</h2>"+
+   (warnings.length?"<ul>"+warnings.map(p=>"<li>"+p+"</li>").join("")+"</ul>":"")+"</div>"+
+  '<div class="card"><h2>Mapa de canais DMX</h2><table><tr><th>Aparelho</th><th>Modelo</th><th>Canal inicial</th><th>Canais</th></tr>'+
+   ranges.map(r=>{const d=devices.find(x=>x.name===r.name);
+     return "<tr><td>"+esc(r.name)+"</td><td>"+esc(d.model)+"</td><td>"+(r.a+1)+"</td><td>"+d.count+"</td></tr>";}).join("")+"</table></div>"+
+  '<div class="card"><h2>Cenas ('+scenes.length+") — "+unused.length+' fora das timelines</h2>'+
+   '<input type="search" id="q" placeholder="Buscar cena pelo nome…">'+
+   '<table id="sceneTable"><tr><th>Pág.</th><th>Nº</th><th>Nome</th><th>Uso</th></tr>'+sceneRows+"</table></div>";
+ $("q").oninput=e=>{const q=e.target.value.toLowerCase();
+   document.querySelectorAll("#sceneTable tr").forEach((tr,i)=>{
+     if(i)tr.style.display=tr.textContent.toLowerCase().includes(q)?"":"none";});};
+ $("status").textContent="Exame concluído: "+file.name;
+};
+</script></body></html>
