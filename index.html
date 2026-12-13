@@ -200,7 +200,7 @@ function parseShow(text){
       if(it.getAttribute("active")==="0") return;
       (values[it.getAttribute("deviceName")] ||= {})[it.getAttribute("paramId")] = +it.getAttribute("value");
     });
-    const wizColor=[]; s.querySelectorAll("wizard").forEach(w=>{const c=w.getAttribute("Color")||"";const m=c.match(/List=([^,]*)/);if(m&&m[1])wizColor.push(m[1]);});
+    const wizColor=[]; s.querySelectorAll("wizard").forEach(w=>{const c=w.getAttribute("Color")||"";const m=c.match(/List=([^,]*)/);if(m&&m[1])wizColor.push({list:m[1],sel:w.getAttribute("selected")||""});});
     const wizSine=[...s.querySelectorAll("wizard")].some(w=>((w.getAttribute("Dimmer")||"")+(w.getAttribute("Dimmers")||"")).includes("EffectId=3"));
     let wizMove=null;
     s.querySelectorAll("wizard").forEach(w=>{const pt=w.getAttribute("PanTilt")||"";
@@ -267,7 +267,12 @@ function fixtureLights(frameF){
     if(!st) continue;
     for(const [devName,vals] of Object.entries(st.values)){
       const L = out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0,colorInten:-1};
-      if(st.wizColor&&st.wizColor.length&&(!L.wiz||inten>L.wiz.inten)) L.wiz={list:st.wizColor,inten};
+      if(st.wizColor&&st.wizColor.length){
+        const applies=st.wizColor.filter(w=>{const sel=typeof w==="string"?"":(w.sel||"");
+          return !sel||sel.split(",").includes(devName)||(!sel.includes("_")&&devName.startsWith("Mov"));});
+        if(applies.length&&(!L.wiz||inten>L.wiz.inten))
+          L.wiz={list:applies.map(w=>typeof w==="string"?w:w.list),inten};
+      }
       if(st.wizSine) L.sine=Math.max(L.sine||0,inten);
       if(st.wizMove&&(!st.wizMove.sel||!st.wizMove.sel.includes("_")||st.wizMove.sel.split(",").includes(devName))) L.move={...st.wizMove,inten};
       for(const [pid,v] of Object.entries(vals)){
@@ -295,13 +300,30 @@ function fixtureLights(frameF){
       }
     }
     if(bestVal!==null) L.ch["9"]=bestVal;
+    if(!L.panW||!L.tiltW){
+      let bp=-1,pan=null,tilt=null;
+      for(const track of tl().tracks){
+        const st=show.states[track.page+":"+track.scene];
+        const vals=st&&st.values[dev.name];
+        if(!vals||vals["1"]===undefined) continue;
+        for(let f=Math.min(frame,track.frames.length-1);f>=0;f--){
+          if(track.frames[f]>0){ if(f>bp){bp=f;pan=vals["1"];tilt=vals["2"];} break; }
+        }
+      }
+      if(pan!==null&&!L.panW){L.panV=pan;L.panW=1;}
+      if(tilt!==null&&tilt!==undefined&&!L.tiltW){L.tiltV=tilt;L.tiltW=1;}
+    }
   }
   if(typeof recActive!=="undefined") for(const [k,v] of recActive){
     const st=show.states[k]; if(!st||v.cur<=0) continue;
     const inten=v.cur/100;
     for(const [devName,vals] of Object.entries(st.values)){
       const L=out[devName] ||= {ch:{},panW:0,panV:0,tiltW:0,tiltV:0};
-      if(st.wizColor&&st.wizColor.length) L.wiz={list:st.wizColor,inten};
+      if(st.wizColor&&st.wizColor.length){
+        const applies=st.wizColor.filter(w=>{const sel=typeof w==="string"?"":(w.sel||"");
+          return !sel||sel.split(",").includes(devName)||(!sel.includes("_")&&devName.startsWith("Mov"));});
+        if(applies.length) L.wiz={list:applies.map(w=>typeof w==="string"?w:w.list),inten};
+      }
       if(st.wizSine) L.sine=Math.max(L.sine||0,inten);
       if(st.wizMove) L.move={...st.wizMove,inten};
       for(const [pid,val] of Object.entries(vals)){
