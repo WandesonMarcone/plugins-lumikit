@@ -20,3 +20,6 @@ Servir a página de dentro do próprio Lumikit evita bloqueio de navegador (pág
 
 ## Alternativa
 Abrir o `index.html` direto no celular e digitar o IP do notebook na tela inicial.
+
+## Janela personalizada no celular (`janela.html`)
+Reproduz as janelas personalizadas do show (janela 2 = operação ao vivo, 212 botões/20 faders; janela 1 = TimeCode) nas mesmas posições, acionando via `ff_press`/`ff_release`/`ff_change`. Copie como `janela.html` para a pasta `web` do Lumikit e abra `http://IP-DO-NOTEBOOK:5000/janela.html`. A seção "Diagnóstico da conexão" mostra as respostas de `ff_get_forms`/`ff_get_layout`/`ff_get_status` para ajuste fino após o primeiro teste.
