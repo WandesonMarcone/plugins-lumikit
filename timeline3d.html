@@ -33,7 +33,9 @@ audio{width:100%}
 <audio id="audio" controls playsinline></audio>
 <button id="play">▶ Tocar timeline</button>
 <input id="seek" type="range" min="0" max="1000" value="0">
-<p class="small"><span id="time">0:00</span> · cenas ativas: <span id="scenes">—</span></p>
+<p class="small"><span id="time">0:00</span></p>
+<p style="font-size:20px">▶ Agora: <b id="scenes">—</b></p>
+<p style="font-size:18px;color:#c4b5fd">⏭ Próxima: <b id="nextScene">—</b></p>
 </div>
 <canvas id="cv" width="960" height="600"></canvas>
 <p class="small">Limite honesto: os efeitos “wizard” (movimento automático, strobo gerado) ainda não são reproduzidos — os aparelhos ficam nas posições e cores gravadas nas cenas, com a intensidade e os fades exatos da timeline.</p>
@@ -180,9 +182,14 @@ function frame(){
  if(cur&&document.activeElement!==$("seek"))
   $("seek").value=dur?Math.min(1000,t/dur*1000):0;
  const fr=Math.floor(t*fps),st=fixtureState(fr);
- if(cur)$("scenes").textContent=cur.tracks
+ if(cur){$("scenes").textContent=cur.tracks
   .filter(tr=>(tr.data[Math.min(fr,tr.data.length-1)]||0)>0)
   .map(tr=>(scenes[tr.key]||{}).name||tr.key).join(", ")||"—";
+  let best=null;
+  cur.tracks.forEach(tr=>{for(let i=fr+1;i<tr.data.length;i++){
+   if(tr.data[i]>0&&(i===0||tr.data[i-1]===0)){
+    if(!best||i<best.i)best={i,name:(scenes[tr.key]||{}).name||tr.key};break;}}});
+  $("nextScene").textContent=best?fmt(best.i/fps)+" · "+best.name:"— fim da timeline";}
  ctx.fillStyle="#05070c";ctx.fillRect(0,0,cv.width,cv.height);
  ctx.strokeStyle="#374151";ctx.beginPath();
  [[-8,0,-4],[8,0,-4],[8,0,4],[-8,0,4],[-8,0,-4]].forEach((p,i)=>{
