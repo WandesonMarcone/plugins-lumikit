@@ -1,181 +1,110 @@
-<!DOCTYPE html>
-<html lang="pt-BR">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Roteiro de Cenas da Timeline — Plugins LumiKit</title>
-<style>
-:root{--bg:#111827;--card:#1f2937;--txt:#f9fafb;--mut:#9ca3af;--acc:#7c3aed;--ok:#16a34a}
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt)}
-main{max-width:900px;margin:0 auto;padding:16px}
-.card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
-button,input,select{font-size:16px;padding:12px;border-radius:12px;border:1px solid #374151;background:#111827;color:var(--txt)}
-button{background:var(--acc);border:0;font-weight:700;cursor:pointer}
-.small{color:var(--mut);font-size:14px}
-table{width:100%;border-collapse:collapse}
-td,th{padding:10px 8px;border-bottom:1px solid #374151;text-align:left}
-tr.now{background:#14532d}tr.next{background:#4c1d95}
-.chip{display:inline-block;background:#374151;border-radius:999px;padding:4px 12px;margin:2px}
-audio{width:100%}input[type=range]{width:100%}
-</style>
-</head>
-<body>
-<main>
-<h1>🎬 Roteiro de Cenas da Timeline</h1>
-<p class="small">Veja, em ordem, <b>qual cena entra, quando entra, quando sai</b> e qual é a próxima — antes de executar no Lumikit. Funciona no celular ou no notebook, sem alterar seu show.</p>
-
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cenas da Timeline - Plugins LumiKit</title>
+<style>body{margin:0;font-family:system-ui,sans-serif;background:#111827;color:#f9fafb}
+main{max-width:900px;margin:auto;padding:16px}.card{background:#1f2937;border-radius:16px;padding:16px;margin:12px 0}
+button,select,input{font-size:16px;padding:12px;border-radius:12px;border:0}
+button{background:#7c3aed;color:#fff;font-weight:700}select,input{background:#111827;color:#fff}
+.big{font-size:30px}.next{font-size:24px;color:#c4b5fd}.small{color:#9ca3af;font-size:14px}
+table{width:100%;border-collapse:collapse}td,th{padding:8px;border-bottom:1px solid #374151;text-align:left}
+tr.now{background:#14532d}tr.nextrow{background:#4c1d95}input[type=range]{width:100%}</style></head>
+<body><main><h1>Cenas da Timeline</h1>
 <div class="card">
-<button id="openShow">📂 Abrir .show</button>
-<input type="file" id="showFile" accept=".show,.xml" hidden>
-<button id="openMp3">🎵 Abrir MP3 (opcional)</button>
-<input type="file" id="mp3File" accept="audio/*,.mp3" hidden>
-<br><br>
-<select id="tlSel"></select>
-<label class="small">FPS <input id="fps" type="number" value="25" style="width:70px"></label>
-<p id="status" class="small">Abra o .show para começar.</p>
-<audio id="audio" controls playsinline></audio>
-<button id="play">▶ Acompanhar execução</button>
+<p class="small" id="conn">Conectando no Lumikit...</p>
+<label>Timeline <select id="tl"></select></label>
+<label>FPS <input id="fps" type="number" value="25" style="width:70px"></label>
+<p><button id="play">Acompanhar execucao</button></p>
 <input id="seek" type="range" min="0" max="1000" value="0">
 <p><span id="time">0:00 / 0:00</span></p>
-<p style="font-size:22px">▶ Agora: <b id="now">—</b></p>
-<p style="font-size:20px;color:#c4b5fd">⏭ Próxima: <b id="next">—</b></p>
-<hr>
-<p class="small"><b>Conectar direto no Lumikit</b> (sem 3D, só as cenas): no Lumikit ative <b>Opções → Opções gerais → Aceitar conexões remotas</b>, copie este arquivo como <code>cenas.html</code> para a pasta <code>web</code> do Lumikit e abra <code>http://IP-DO-NOTEBOOK:5000/cenas.html</code> — ou digite o IP abaixo.</p>
-<input id="ip" placeholder="IP do notebook (ex.: 192.168.0.10)" style="width:230px">
-<button id="connect">🔌 Conectar no Lumikit</button>
-<p id="connStatus" class="small"></p>
-<details><summary class="small">Diagnóstico da conexão</summary>
+<p class="big">Agora: <b id="now">-</b></p>
+<p class="next">Proxima: <b id="next">-</b></p>
+<details><summary class="small">Diagnostico da conexao</summary>
 <pre id="diag" class="small" style="white-space:pre-wrap"></pre></details>
+<p class="small">Ja abre conectado e com as suas timelines carregadas. Se trocar o show no Lumikit, abra outro .show:
+<input id="show" type="file" accept=".show"></p>
 </div>
-
-<div class="card">
-<h2>Ordem de execução</h2>
-<input id="search" placeholder="Buscar cena…" style="width:100%">
+<div class="card"><h2>Ordem de execucao</h2>
+<input id="q" placeholder="Buscar cena" style="width:100%">
 <table><thead><tr><th>Entra</th><th>Cena</th><th>Sai</th><th>Dura</th><th>Pico</th></tr></thead>
-<tbody id="rows"></tbody></table>
-</div>
-</main>
+<tbody id="rows"></tbody></table></div></main>
 <script>
-const $=id=>document.getElementById(id),audio=$("audio");
-let scenes={},timelines=[],cur=null,events=[],playing=false,startAt=0,offset=0;
-const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
-$("openShow").onclick=()=>$("showFile").click();
-$("openMp3").onclick=()=>$("mp3File").click();
-$("mp3File").onchange=e=>{const f=e.target.files[0];if(!f)return;
- audio.src=URL.createObjectURL(f);audio.load();
- $("status").textContent="MP3 carregado: "+f.name;};
-$("showFile").onchange=async e=>{
- const f=e.target.files[0];if(!f)return;
- const doc=new DOMParser().parseFromString(await f.text(),"text/xml");
- scenes={};
- doc.querySelectorAll("states > *").forEach(st=>{
-  scenes[st.getAttribute("stageIndex")+":"+st.getAttribute("stateIndex")]={
-   name:st.getAttribute("name"),
-   page:+st.getAttribute("stageIndex")+1};});
- timelines=[...doc.querySelectorAll("timelines > timeline")].map(tl=>({
-  name:tl.getAttribute("name"),frames:+tl.getAttribute("framecount")||0,
-  tracks:[...tl.querySelectorAll(":scope > track")].map(tr=>({
-   key:tr.getAttribute("pageIndex")+":"+tr.getAttribute("sceneIndex"),
-   data:Uint8Array.from((tr.getAttribute("frames")||"").match(/../g)||[],
-     h=>parseInt(h,16))}))}));
- $("tlSel").innerHTML=timelines.map((t,i)=>
-  `<option value="${i}">${t.name} (${t.tracks.length} trilhas)</option>`).join("");
- const pref=timelines.findIndex(t=>t.tracks.some(tr=>tr.data.some(v=>v>0)));
- $("tlSel").value=Math.max(0,pref);selectTl();
- $("status").textContent="Show aberto: "+timelines.length+" timelines, "+
-  Object.keys(scenes).length+" cenas.";
-};
-function buildEvents(){
- events=[];
- if(!cur)return;
- cur.tracks.forEach(tr=>{
-  let start=-1,peak=0;
-  for(let i=0;i<=tr.data.length;i++){
-   const v=i<tr.data.length?tr.data[i]:0;
-   if(v>0&&start<0){start=i;peak=v;}
-   if(start>=0)peak=Math.max(peak,v);
-   if(v===0&&start>=0){
-    events.push({start,end:i,peak,key:tr.key,
-     name:(scenes[tr.key]||{}).name||("Cena "+tr.key),
-     page:(scenes[tr.key]||{}).page||"?"});
-    start=-1;peak=0;}}});
- events.sort((a,b)=>a.start-b.start||a.name.localeCompare(b.name));
-}
-function render(){
- const fps=+$("fps").value||25,q=$("search").value.toLowerCase();
- $("rows").innerHTML=events.filter(ev=>!q||ev.name.toLowerCase().includes(q))
-  .map(ev=>`<tr data-start="${ev.start}" data-end="${ev.end}">
-   <td>${fmt(ev.start/fps)}</td>
-   <td><b>${ev.name}</b> <span class="small">pág ${ev.page}</span></td>
-   <td>${fmt(ev.end/fps)}</td><td>${fmt((ev.end-ev.start)/fps)}</td>
-   <td>${ev.peak}%</td></tr>`).join("");
-}
-function selectTl(){cur=timelines[+$("tlSel").value];offset=0;playing=false;
- $("play").textContent="▶ Acompanhar execução";buildEvents();render();}
-$("tlSel").onchange=selectTl;$("fps").onchange=render;$("search").oninput=render;
-$("play").onclick=()=>{
- if(!cur){alert("Abra o .show primeiro.");return;}
- if(playing){offset=now();playing=false;audio.pause();
-  $("play").textContent="▶ Acompanhar execução";}
+const $=id=>document.getElementById(id);
+let timelines=[{"name": "O santa noite", "frames": 9787, "events": [[31, 198, "Teclado", 2, 100], [198, 1674, "Voz Centro", 2, 100], [368, 414, "Teto full", 9, 20], [1665, 3015, "Ponte", 2, 100], [3015, 4500, "Teto prisma", 2, 100], [4480, 5759, "Ponte", 2, 100], [5728, 5936, "Teclado", 2, 100], [5936, 6384, "Voz Centro", 2, 100], [6384, 6724, "Ponte", 2, 100], [6727, 6744, "Ataque", 5, 100], [6740, 6800, "Clima Dark", 2, 100], [6796, 6813, "Ataque", 5, 100], [6815, 6860, "Preparo teto", 9, 100], [6842, 6849, "Ataque Teto", 9, 100], [6849, 6861, "Ataque Chao", 9, 100], [6861, 6877, "Ataque Teto", 9, 100], [6867, 6956, "Teclado", 2, 100], [6873, 6874, "Clima Dark", 2, 3], [6955, 6972, "Ataque", 5, 100], [6971, 7022, "Clima Dark", 2, 100], [7022, 7039, "Ataque", 5, 100], [7040, 7069, "Preparo teto", 9, 100], [7068, 7075, "Ataque Teto", 9, 100], [7075, 7087, "Ataque Chao", 9, 100], [7087, 7113, "Ataque Teto", 9, 100], [7107, 7181, "Bateria", 2, 100], [7181, 7186, "Ataque", 5, 100], [7181, 7294, "Ponte", 2, 100], [7292, 7297, "Ataque", 5, 100], [7293, 7405, "Abertura ", 5, 100], [7350, 7357, "Ataque", 5, 100], [7405, 7410, "Ataque", 5, 100], [7405, 7518, "Giro Alto", 2, 100], [7517, 7567, "Ataque", 5, 100], [7574, 7744, "Abertura ", 5, 100], [7672, 7677, "Ataque", 5, 100], [7743, 7748, "Ataque", 5, 100], [7748, 8025, "Clima Dark", 2, 100], [7818, 7823, "Ataque", 5, 100], [7846, 7852, "Ataque", 5, 100], [7874, 7880, "Ataque", 5, 100], [7901, 7907, "Ataque", 5, 100], [8024, 8029, "Ataque", 5, 100], [8025, 8134, "Ponte", 2, 100], [8134, 8192, "Abertura ", 5, 100], [8192, 8248, "Ponte", 2, 100], [8247, 8252, "Ataque", 5, 100], [8248, 8362, "Giro Alto", 2, 100], [8361, 8379, "Ataque", 5, 100], [8370, 8805, "Teto full", 9, 100], [8800, 9504, "vermelho", 9, 100], [9240, 9767, "teto prisma", 9, 100], [9768, 9779, "Teto prisma", 2, 8]]}, {"name": "Ele aqui esta", "frames": 8111, "events": [[0, 1, "Giro Alto", 2, 100], [0, 60, "Pre intro ", 10, 100], [59, 147, "Mov 1", 10, 100], [88, 147, "Mov2", 10, 100], [103, 147, "Mov 3", 10, 100], [117, 147, "Mov 4", 10, 100], [140, 175, "Mov Led 5", 10, 100], [175, 264, "Fim intro", 10, 100], [255, 1225, "Voz Centro", 2, 100], [1190, 1680, "Azul", 3, 100], [1672, 1691, "Pre intro ", 10, 100], [1690, 1778, "Mov 1", 10, 100], [1719, 1778, "Mov2", 10, 100], [1734, 1778, "Mov 3", 10, 100], [1748, 1778, "Mov 4", 10, 100], [1771, 1806, "Mov Led 5", 10, 100], [1806, 1899, "Fim intro", 10, 100], [1808, 1901, "Voz Centro", 2, 100], [1902, 1922, "Pre intro ", 10, 100], [1922, 2010, "Mov 1", 10, 100], [1951, 2010, "Mov2", 10, 100], [1966, 2010, "Mov 3", 10, 100], [1980, 2010, "Mov 4", 10, 100], [2003, 2038, "Mov Led 5", 10, 100], [2038, 2049, "Fim intro", 10, 100], [2049, 2128, "Refrao", 2, 100], [2122, 3075, "Teto prisma", 2, 100], [2619, 3075, "Azul", 3, 100], [3069, 3093, "Pre intro ", 10, 100], [3086, 3174, "Mov 1", 10, 100], [3115, 3174, "Mov2", 10, 100], [3130, 3174, "Mov 3", 10, 100], [3144, 3174, "Mov 4", 10, 100], [3167, 3202, "Mov Led 5", 10, 100], [3201, 3218, "Fim intro", 10, 100], [3201, 3314, "Refrao", 2, 100], [3300, 3321, "Pre intro ", 10, 100], [3322, 3410, "Mov 1", 10, 100], [3351, 3410, "Mov2", 10, 100], [3366, 3410, "Mov 3", 10, 100], [3380, 3410, "Mov 4", 10, 100], [3403, 3438, "Mov Led 5", 10, 100], [3437, 3454, "Fim intro", 10, 100], [3437, 3546, "Refrao", 2, 100], [3540, 3552, "Pre intro ", 10, 100], [3553, 3641, "Mov 1", 10, 100], [3582, 3641, "Mov2", 10, 100], [3597, 3641, "Mov 3", 10, 100], [3611, 3641, "Mov 4", 10, 100], [3634, 3669, "Mov Led 5", 10, 100], [3668, 3685, "Fim intro", 10, 100], [3668, 3776, "Refrao", 2, 100], [3765, 3786, "Pre intro ", 10, 100], [3787, 3875, "Mov 1", 10, 100], [3816, 3875, "Mov2", 10, 100], [3831, 3875, "Mov 3", 10, 100], [3845, 3875, "Mov 4", 10, 100], [3868, 3903, "Mov Led 5", 10, 100], [3902, 3919, "Fim intro", 10, 100], [3902, 4017, "Refrao", 2, 100], [4017, 4666, "Suave", 4, 100], [4070, 4074, "Suave ataque", 4, 100], [4079, 4088, "Suave ataque", 4, 100], [4129, 4133, "Suave ataque", 4, 100], [4138, 4147, "Suave ataque", 4, 100], [4185, 4189, "Suave ataque", 4, 100], [4194, 4203, "Suave ataque", 4, 100], [4245, 4249, "Suave ataque", 4, 100], [4254, 4263, "Suave ataque", 4, 100], [4302, 4306, "Suave ataque", 4, 100], [4311, 4320, "Suave ataque", 4, 100], [4363, 4367, "Suave ataque", 4, 100], [4372, 4381, "Suave ataque", 4, 100], [4417, 4421, "Suave ataque", 4, 100], [4426, 4435, "Suave ataque", 4, 100], [4668, 5244, "Suave", 4, 100], [4949, 4973, "Suave ataque", 4, 100], [5238, 5303, "teto cheio", 9, 100], [5296, 5404, "Suave", 4, 100], [5301, 5307, "Ataque", 5, 100], [5402, 5419, "Pre intro ", 10, 100], [5418, 5506, "Mov 1", 10, 100], [5447, 5506, "Mov2", 10, 100], [5462, 5506, "Mov 3", 10, 100], [5476, 5506, "Mov 4", 10, 100], [5499, 5534, "Mov Led 5", 10, 100], [5533, 5550, "Fim intro", 10, 100], [5545, 5650, "Refrao", 2, 100], [5638, 5650, "Pre intro ", 10, 100], [5650, 5738, "Mov 1", 10, 100], [5679, 5738, "Mov2", 10, 100], [5694, 5738, "Mov 3", 10, 100], [5708, 5738, "Mov 4", 10, 100], [5731, 5766, "Mov Led 5", 10, 100], [5765, 5782, "Fim intro", 10, 100], [5777, 5885, "Refrao", 2, 100], [5875, 7105, "Suave", 4, 100], [6794, 6820, "Suave ataque", 4, 100], [6851, 6877, "Suave ataque", 4, 100], [7105, 7167, "teto cheio", 9, 100], [7165, 7174, "Suave ataque", 4, 100], [7167, 7282, "Suave", 4, 100], [7281, 7369, "Mov 1", 10, 100], [7310, 7369, "Mov2", 10, 100], [7325, 7369, "Mov 3", 10, 100], [7339, 7369, "Mov 4", 10, 100], [7362, 7397, "Mov Led 5", 10, 100], [7396, 7413, "Fim intro", 10, 100], [7412, 7508, "Refrao", 2, 100], [7504, 7515, "Pre intro ", 10, 100], [7514, 7602, "Mov 1", 10, 100], [7543, 7602, "Mov2", 10, 100], [7558, 7602, "Mov 3", 10, 100], [7572, 7602, "Mov 4", 10, 100], [7595, 7630, "Mov Led 5", 10, 100], [7629, 7915, "Giro Alto", 2, 100], [7915, 7970, "Ataque", 5, 100], [7969, 7992, "Preparo teto", 9, 100], [7987, 8052, "Ataque Teto", 9, 95]]}, {"name": "Vinde Cantai Jesus Nasceu", "frames": 7783, "events": [[81, 143, "BRUT QUENTE", 9, 100], [245, 307, "BRUT QUENTE", 9, 100], [405, 730, "Movimentos Leves", 11, 100], [568, 631, "BRUT QUENTE", 9, 100], [666, 671, "BRUT QUENTE", 9, 100], [726, 836, "Instrumentos", 11, 100], [882, 1008, "Guitarra", 11, 100], [992, 997, "BRUT QUENTE", 9, 100], [1016, 1050, "TECLADO", 11, 100], [1052, 1062, "ATAQUE MOVING", 11, 100], [1061, 1068, "Ataque Chao", 9, 100], [1072, 1082, "ATAQUE MOVING", 11, 100], [1110, 1117, "Ataque Chao", 9, 100], [1128, 1132, "ATAQUE MOVING", 11, 100], [1133, 1138, "ATAQUE MOVING", 11, 63], [1207, 1211, "BRUT QUENTE", 9, 100], [1208, 1229, "Ataque Chao", 9, 100], [1217, 1220, "BRUT QUENTE", 9, 100], [1226, 1229, "BRUT QUENTE", 9, 100], [1229, 1300, "BATERIA", 11, 100], [1512, 2006, "Ministro", 11, 100], [1999, 2309, "coral_ministro", 11, 100], [2309, 2313, "BRUT BATERIA", 11, 100], [2311, 2398, "coral_ministro", 11, 100], [2392, 2393, "Somente o Coral", 11, 100], [2396, 2581, "VERDE", 11, 100], [2396, 2955, "Somente o Coral", 11, 100], [2587, 2953, "LED VERMELHO", 11, 100], [2954, 3193, "Ministro 2", 11, 100], [3184, 3289, "Coral_Ministro", 11, 100], [3284, 3477, "Ministro 2", 11, 100], [3465, 3606, "COB QUENTE", 11, 100], [3465, 3730, "Movimentos Leves", 11, 100], [3606, 3611, "BRUT QUENTE", 9, 100], [3608, 3730, "COB QUENTE", 11, 100], [3730, 3739, "ATAQUE", 10, 100], [3734, 4004, "Movimentos Leves", 11, 100], [3735, 4047, "COB QUENTE", 11, 100], [4006, 4153, "Somente o Coral", 11, 100], [4047, 4052, "BRUT QUENTE", 9, 100], [4051, 4373, "COB QUENTE", 11, 100], [4149, 4373, "Movimentos Leves", 11, 100], [4238, 4239, "BRUT QUENTE 1", 12, 100], [4247, 4248, "BRUT QUENTE 2", 12, 100], [4268, 4269, "BRUT QUENTE 3", 12, 100], [4281, 4282, "BRUT QUENTE 4", 12, 100], [4292, 4293, "BRUT QUENTE 4", 12, 100], [4373, 4859, "Ministro", 11, 100], [4862, 4938, "ATAQUE", 10, 100], [4938, 5024, "VERDE", 11, 100], [4938, 5105, "TETO", 11, 100], [5024, 5105, "LED VERMELHO", 11, 100], [5105, 5464, "COB QUENTE", 11, 100], [5105, 5464, "Movimentos Leves", 11, 100], [5146, 5152, "BRUT QUENTE", 9, 100], [5305, 5311, "BRUT QUENTE", 9, 100], [5468, 5532, "ATAQUE", 10, 100], [5531, 5782, "Movimentos Leves", 11, 100], [5531, 5787, "COB QUENTE", 11, 100], [5790, 5955, "TETO", 11, 100], [5794, 5955, "VERDE", 11, 100], [5955, 5981, "BRUT QUENTE", 9, 100], [5962, 6121, "LED VERMELHO", 11, 100], [5963, 6119, "TETO", 11, 100], [6119, 6444, "COB QUENTE", 11, 100], [6119, 6444, "Movimentos Leves", 11, 100], [6279, 6287, "BRUT QUENTE", 9, 100], [6319, 6327, "BRUT QUENTE", 9, 100], [6441, 6606, "BRUT LATERAIS", 12, 100], [6441, 7052, "TETO", 11, 100], [6444, 6605, "VERDE", 11, 100], [6606, 7052, "LED VERMELHO", 11, 100], [7053, 7207, "Somente o Coral", 11, 100], [7213, 7270, "ATAQUE", 10, 100], [7268, 7331, "Movimentos Leves", 11, 100], [7269, 7331, "COB QUENTE", 11, 100], [7326, 7390, "ATAQUE", 10, 100], [7390, 7391, "BRUT BATERIA", 11, 100], [7390, 7391, "COB QUENTE", 11, 100], [7391, 7394, "ATAQUE", 10, 100], [7394, 7395, "BRUT BATERIA", 11, 100], [7394, 7395, "COB QUENTE", 11, 100], [7395, 7397, "ATAQUE", 10, 100], [7397, 7398, "BRUT BATERIA", 11, 100], [7397, 7398, "COB QUENTE", 11, 100], [7398, 7400, "ATAQUE", 10, 100], [7400, 7401, "BRUT BATERIA", 11, 100], [7400, 7401, "COB QUENTE", 11, 100], [7401, 7404, "ATAQUE", 10, 100], [7404, 7405, "BRUT BATERIA", 11, 100], [7404, 7405, "COB QUENTE", 11, 100], [7405, 7408, "ATAQUE", 10, 100], [7408, 7409, "BRUT BATERIA", 11, 100], [7408, 7409, "COB QUENTE", 11, 100], [7409, 7412, "ATAQUE", 10, 100], [7412, 7413, "BRUT BATERIA", 11, 100], [7412, 7413, "COB QUENTE", 11, 100], [7413, 7416, "ATAQUE", 10, 100], [7418, 7651, "BRUT QUENTE", 9, 100]]}],cur=null,playing=false,startAt=0,offset=0;
+const fmt=s=>{s=Math.max(0,Math.round(s));return Math.floor(s/60)+":"+String(s%60).padStart(2,"0")};
+function fill(){const sel=$("tl");sel.innerHTML="";
+ timelines.forEach((t,i)=>{const o=document.createElement("option");
+  o.value=i;o.textContent=t.name;sel.appendChild(o);});
+ const v=timelines.findIndex(t=>t.name.includes("Vinde"));
+ sel.value=v>=0?v:0;select();}
+function select(){cur=timelines[+$("tl").value];offset=0;playing=false;
+ $("play").textContent="Acompanhar execucao";render();tick();}
+$("tl").onchange=select;$("fps").onchange=()=>{render();tick();};
+function render(){const fps=+$("fps").value||25,q=$("q").value.toLowerCase();
+ $("rows").innerHTML=cur.events.filter(e=>e[2].toLowerCase().includes(q))
+ .map(e=>`<tr data-s="${e[0]}" data-e="${e[1]}"><td>${fmt(e[0]/fps)}</td>
+ <td>${e[2]} <span class="small">pag ${e[3]}</span></td><td>${fmt(e[1]/fps)}</td>
+ <td>${fmt((e[1]-e[0])/fps)}</td><td>${e[4]}%</td></tr>`).join("");}
+$("q").oninput=render;
+const now=()=>playing?performance.now()/1000-startAt:offset;
+$("play").onclick=()=>{if(playing){offset=now();playing=false;
+  $("play").textContent="Acompanhar execucao";}
  else{startAt=performance.now()/1000-offset;playing=true;
-  if(audio.src){audio.currentTime=offset;audio.play().catch(()=>{});}
-  $("play").textContent="⏸ Pausar";}};
-function now(){return playing?performance.now()/1000-startAt:offset;}
-$("seek").oninput=()=>{if(!cur)return;
- offset=$("seek").value/1000*cur.frames/(+$("fps").value||25);
- if(playing)startAt=performance.now()/1000-offset;
- if(audio.src)audio.currentTime=offset;};
-setInterval(()=>{
- if(!cur)return;
- const fps=+$("fps").value||25,t=now(),dur=cur.frames/fps,fr=t*fps;
- if(t>dur&&playing){playing=false;offset=0;audio.pause();
-  $("play").textContent="▶ Acompanhar execução";}
+  $("play").textContent="Pausar";}};
+$("seek").oninput=e=>{offset=e.target.value/1000*cur.frames/(+$("fps").value||25);
+ if(playing)startAt=performance.now()/1000-offset;tick();};
+function tick(){if(!cur)return;const fps=+$("fps").value||25,t=now(),fr=t*fps;
+ const dur=cur.frames/fps;
+ if(t>=dur){playing=false;offset=dur;$("play").textContent="Acompanhar execucao";}
  $("time").textContent=fmt(Math.min(t,dur))+" / "+fmt(dur);
- if(document.activeElement!==$("seek"))
-  $("seek").value=dur?Math.min(1000,t/dur*1000):0;
- const active=events.filter(ev=>fr>=ev.start&&fr<ev.end);
- const upcoming=events.filter(ev=>ev.start>fr).slice(0,3);
- $("now").innerHTML=active.length?active.map(ev=>
-  `<span class="chip">${ev.name}</span>`).join(""):"—";
- $("next").innerHTML=upcoming.length?upcoming.map(ev=>
-  `<span class="chip">${fmt(ev.start/fps)} · ${ev.name}</span>`).join(""):"— fim da timeline";
- const nextStart=upcoming.length?upcoming[0].start:-1;
+ if(document.activeElement!==$("seek"))$("seek").value=dur?Math.min(t,dur)/dur*1000:0;
+ const active=cur.events.filter(e=>fr>=e[0]&&fr<e[1]);
+ const upcoming=cur.events.filter(e=>e[0]>fr).slice(0,3);
+ $("now").textContent=active.length?[...new Set(active.map(e=>e[2]))].join(", "):"-";
+ $("next").textContent=upcoming.length?upcoming.map(e=>fmt(e[0]/fps)+" "+e[2]).join("  |  "):"- fim";
  document.querySelectorAll("#rows tr").forEach(tr=>{
-  const s=+tr.dataset.start,e=+tr.dataset.end;
-  tr.className=fr>=s&&fr<e?"now":(s===nextStart?"next":"");});
-},200);
-
-let connTimer=null;
-$("connect").onclick=()=>{
- const ip=$("ip").value.trim();
- const base=ip?`http://${ip}:5000`:"";
- clearInterval(connTimer);
- $("connStatus").textContent="Conectando…";
- connTimer=setInterval(async()=>{
-  try{
-   const [names,status,active]=await Promise.all([
-    fetch(base+"/timeline_get_names").then(r=>r.text()),
-    fetch(base+"/timeline_get_status").then(r=>r.text()),
-    fetch(base+"/edmx_get_active_scene").then(r=>r.text()).catch(()=>"(sem resposta)")]);
-   $("diag").textContent="timeline_get_names: "+names+
-    "\ntimeline_get_status: "+status+
-    "\nedmx_get_active_scene: "+active;
-   $("connStatus").textContent="✅ Conectado no Lumikit. Status: "+status.slice(0,120);
-   // tenta sincronizar o relogio com o tempo/frame que o Lumikit informar
-   const nums=(status.match(/\d+\.\d+|\d+/g)||[]).map(Number);
-   const fps=+$("fps").value||25;
-   if(cur&&nums.length){
-    let sec=null;
-    const big=nums.find(n=>n>60&&n<=cur.frames);
-    const small=nums.find(n=>n>0&&n<=cur.frames/fps);
-    if(big)sec=big/fps;else if(small)sec=small;
-    if(sec!=null&&Math.abs(sec-now())>1){
-     offset=sec;playing=true;startAt=performance.now()/1000-offset;
-     $("play").textContent="⏸ Pausar (sincronizado com o Lumikit)";}}
-  }catch(e){
-   $("connStatus").textContent="❌ Não consegui conectar. Confira: Lumikit aberto, 'Aceitar conexões remotas' ligado, mesmo Wi-Fi/rede e IP certo. Se abriu pelo GitHub Pages, o navegador bloqueia chamar o IP local — abra pelo endereço do Lumikit (IP:5000/cenas.html).";}
- },1000);
-};
-</script>
-</body>
-</html>
+  const s=+tr.dataset.s,e=+tr.dataset.e;
+  tr.className=fr>=s&&fr<e?"now":(upcoming[0]&&s===upcoming[0][0]?"nextrow":"");});
+ requestAnimationFrame(tick);}
+// abre outro .show (opcional)
+$("show").onchange=async e=>{const txt=await e.target.files[0].text();
+ const doc=new DOMParser().parseFromString(txt,"text/xml");
+ const scenes={};doc.querySelectorAll("states > state, states > *").forEach(st=>{
+  if(st.getAttribute("name"))scenes[st.getAttribute("stageIndex")+":"+st.getAttribute("stateIndex")]=st.getAttribute("name");});
+ timelines=[];
+ doc.querySelectorAll("timeline").forEach(tl=>{const ev=[];
+  tl.querySelectorAll("track").forEach(tr=>{
+   const hex=tr.getAttribute("frames")||"";const data=[];
+   for(let i=0;i<hex.length;i+=2)data.push(parseInt(hex.substr(i,2),16));
+   const name=scenes[tr.getAttribute("pageIndex")+":"+tr.getAttribute("sceneIndex")]||"?";
+   let i=0;while(i<data.length){if(data[i]>0){let j=i,peak=0;
+     while(j<data.length&&data[j]>0){peak=Math.max(peak,data[j]);j++;}
+     ev.push([i,j,name,+tr.getAttribute("pageIndex")+1,peak]);i=j;}else i++;}});
+  ev.sort((a,b)=>a[0]-b[0]);
+  if(ev.length)timelines.push({name:tl.getAttribute("name"),
+   frames:+tl.getAttribute("framecount"),events:ev});});
+ fill();};
+// CONEXAO AUTOMATICA com o Lumikit (mesmo endereco da pagina, sem digitar IP)
+async function poll(){
+ try{
+  const [names,status]=await Promise.all([
+   fetch("/services/timeline_get_names").then(r=>r.text()),
+   fetch("/services/timeline_get_status").then(r=>r.text())]);
+  $("diag").textContent="timeline_get_names: "+names+"\ntimeline_get_status: "+status;
+  if(/404/.test(status)){$("conn").textContent="Conectado no Lumikit, mas o servico de status nao respondeu (404). Veja o diagnostico.";return;}
+  $("conn").textContent="Conectado no Lumikit. Status: "+status.slice(0,140);
+  // escolhe a timeline pelo nome, se o status trouxer
+  const idx=timelines.findIndex(t=>status.includes(t.name));
+  if(idx>=0&&idx!==+$("tl").value){$("tl").value=idx;select();}
+  // sincroniza o relogio com frame/segundo informado
+  const fps=+$("fps").value||25;
+  const nums=(status.match(/\d+\.\d+|\d+/g)||[]).map(Number);
+  let sec=null;const big=nums.find(n=>n>60&&n<=cur.frames);
+  const small=nums.find(n=>n>0&&n<=cur.frames/fps);
+  if(big)sec=big/fps;else if(small)sec=small;
+  if(sec!=null&&Math.abs(sec-now())>1){offset=sec;playing=true;
+   startAt=performance.now()/1000-offset;$("play").textContent="Pausar (sincronizado)";}
+ }catch(e){
+  $("conn").textContent="Sem conexao com o Lumikit nesta pagina. Abra pelo endereco do Lumikit (IP:5000/cenas.html) com 'Aceitar conexoes remotas' ligado - ou use o botao Acompanhar execucao.";}
+}
+fill();poll();setInterval(poll,1000);
+</script></body></html>
