@@ -99,10 +99,6 @@ function tick(){if(cur){const t=now(),fr=t*FPS,dur=cur.frames/FPS;
  if(t>=dur&&playing){playing=false;offset=dur;}
  $("clock").textContent=fmt(Math.min(t,dur));drawWave(Math.min(t,dur));
  const active=cur.events.filter(e=>fr>=e[0]&&fr<e[1]);
-    const pct=e[4][idx];
-   return `<div class="scene" style="color:${e[3]}">${e[2]} <span class="pct">${pct}%</span></div>
-   <div class="bar"><i style="width:${pct}%;background:${e[3]}"></i></div>`;}).join("")
-  :'<div class="scene" style="color:#555">-</div>';
   const up=cur.events.filter(e=>e[0]>fr).slice(0,2);
  $("nowline").innerHTML=active.length?active.map(e=>{
    const pct=e[4][Math.min(e[4].length-1,Math.max(0,Math.floor(fr)-e[0]))];
