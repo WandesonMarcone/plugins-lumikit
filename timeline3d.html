@@ -32,13 +32,14 @@ audio{width:100%}
 <p id="status" class="small">Abra o .show para começar.</p>
 <audio id="audio" controls playsinline></audio>
 <button id="play">▶ Tocar timeline</button>
+<button id="rec" style="background:#dc2626">⏺ Gravar vídeo pra postar</button>
 <input id="seek" type="range" min="0" max="1000" value="0">
 <p class="small"><span id="time">0:00</span></p>
 <p style="font-size:20px">▶ Agora: <b id="scenes">—</b></p>
 <p style="font-size:18px;color:#c4b5fd">⏭ Próxima: <b id="nextScene">—</b></p>
 </div>
 <canvas id="cv" width="960" height="600"></canvas>
-<p class="small">Limite honesto: os efeitos “wizard” (movimento automático, strobo gerado) ainda não são reproduzidos — os aparelhos ficam nas posições e cores gravadas nas cenas, com a intensidade e os fades exatos da timeline.</p>
+<p class="small">Limite honesto: movimento circular, strobo/dimmer e cor dos wizards são reproduzidos de forma aproximada a partir das configurações das cenas; gobo/prisma ainda não.</p>
 </main>
 <script>
 const $=id=>document.getElementById(id),audio=$("audio");
@@ -76,8 +77,10 @@ $("showFile").onchange=async e=>{
   st.querySelectorAll("[deviceName]").forEach(it=>{
    const dn=it.getAttribute("deviceName");
    (vals[dn]=vals[dn]||{})[it.getAttribute("paramId")]=+it.getAttribute("value")||0;});
+  const wiz=[...st.querySelectorAll("wizard")].map(w=>{
+   const o={};[...w.attributes].forEach(a=>o[a.name]=a.value);return o;});
   scenes[st.getAttribute("stageIndex")+":"+st.getAttribute("stateIndex")]=
-   {name:st.getAttribute("name"),vals};});
+   {name:st.getAttribute("name"),vals,wiz};});
  timelines=[...doc.querySelectorAll("timelines > timeline")].map(tl=>({
   name:tl.getAttribute("name"),frames:+tl.getAttribute("framecount")||0,
   tracks:[...tl.querySelectorAll(":scope > track")].map(tr=>({
@@ -115,6 +118,7 @@ cv.onpointerup=()=>drag=null;
 function project(x,y,z){const ca=Math.cos(angle),sa=Math.sin(angle);
  const rx=x*ca-z*sa,rz=x*sa+z*ca,scale=620/(26+rz);
  return[cv.width/2+rx*scale,cv.height*0.72-(y+rz*Math.sin(pitch))*scale*0.9];}
+let curTime=0;
 function fixtureState(frame){
  const st={};
  if(!cur)return st;
@@ -134,6 +138,29 @@ function fixtureState(frame){
    if(k>=s.best){s.best=k;s.r=r;s.g=g;s.b=b;
     if(params[1]!=null)s.pan=params[1]/255;
     if(params[2]!=null)s.tilt=params[2]/255;}
+   // wizards da cena: movimento circular, strobo/dimmer, cor
+   (sc.wiz||[]).forEach(w=>{
+    const sel=w.selected?w.selected.split(","):null;
+    if(sel&&!sel.includes(dn))return;
+    const parse=str=>Object.fromEntries((str||"").split(",").map(x=>{
+     const i=x.indexOf("=");return[x.slice(0,i),x.slice(i+1)];}));
+    if(w.PanTilt){const pt=parse(w.PanTilt);
+     if(pt.EffectId==="2"&&pt.Off!=="1"){
+      const speed=(+pt.Speed||10)/10,zoom=(+pt.Zoom||20)/400;
+      const idx=fixtures.findIndex(x=>x.name===dn);
+      const dir=pt.UsePair==="1"&&idx%2?-1:1;
+      const ph=curTime*speed*dir+idx*0.7;
+      s.pan=(s.pan??0.5)+Math.cos(ph)*zoom;
+      s.tilt=(s.tilt??0.5)+Math.sin(ph)*zoom;}}
+    if(w.Strobe||w.Dimmer){const st2=parse(w.Strobe||w.Dimmer);
+     if(st2.Off!=="1"){const speed=(+st2.Speed||5);
+      if(Math.sin(curTime*speed*2)>0)s.dim*=0.15;}}
+    if(w.Color){const c=parse(w.Color);
+     const cols={Red:[255,0,0],Green:[0,255,0],Blue:[0,0,255],
+      White:[255,255,255],Ambar:[255,170,0],Yellow:[255,220,0]};
+     const first=(c.List||"").split(";")[0];
+     if(cols[first]&&k>=s.best){[s.r,s.g,s.b]=cols[first];}}
+   });
   });});
  return st;
 }
@@ -181,7 +208,7 @@ function frame(){
  $("time").textContent=fmt(Math.min(t,dur))+" / "+fmt(dur);
  if(cur&&document.activeElement!==$("seek"))
   $("seek").value=dur?Math.min(1000,t/dur*1000):0;
- const fr=Math.floor(t*fps),st=fixtureState(fr);
+ const fr=Math.floor(t*fps);curTime=t;const st=fixtureState(fr);
  if(cur){$("scenes").textContent=cur.tracks
   .filter(tr=>(tr.data[Math.min(fr,tr.data.length-1)]||0)>0)
   .map(tr=>(scenes[tr.key]||{}).name||tr.key).join(", ")||"—";
@@ -216,6 +243,24 @@ function frame(){
   ctx.fillText(f.name,q[0]+10,q[1]+3);});
  requestAnimationFrame(frame);
 }
+
+let recorder=null,chunks=[];
+$("rec").onclick=()=>{
+ if(recorder){recorder.stop();return;}
+ const stream=cv.captureStream(30);
+ try{const as=audio.captureStream&&audio.captureStream();
+  if(as)as.getAudioTracks().forEach(tr=>stream.addTrack(tr));}catch(e){}
+ chunks=[];recorder=new MediaRecorder(stream,{mimeType:"video/webm"});
+ recorder.ondataavailable=e=>chunks.push(e.data);
+ recorder.onstop=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob(chunks,{type:"video/webm"}));
+  a.download=(cur?cur.name:"timeline")+" - execucao.webm";a.click();
+  recorder=null;$("rec").textContent="⏺ Gravar vídeo pra postar";
+  $("status").textContent="Vídeo baixado. É só postar.";};
+ recorder.start();$("rec").textContent="⏹ Parar e baixar vídeo";
+ if(!playing)$("play").click();
+};
 requestAnimationFrame(frame);
 </script>
 </body>
