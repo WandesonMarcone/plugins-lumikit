@@ -1,6 +1,6 @@
 <!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Editor de Timeline</title>
+<title>Cenas</title>
 <style>
 body{margin:0;background:#263238;color:#eceff1;font-family:Segoe UI,system-ui,sans-serif}
 #titlebar{background:#1c262b;padding:8px 14px;font-size:15px;font-weight:600}
@@ -12,13 +12,13 @@ body{margin:0;background:#263238;color:#eceff1;font-family:Segoe UI,system-ui,sa
  font-size:22px;font-weight:700;padding:8px 12px;border-radius:4px}
 #audio{flex:1;background:#37474f;border:1px solid #546e7a;color:#cfd8dc;
  padding:7px 10px;border-radius:4px;font-size:14px}
-#clock{font-size:52px;font-weight:300;font-variant-numeric:tabular-nums;white-space:nowrap}
+#clock{font-size:44px;font-weight:300;font-variant-numeric:tabular-nums;white-space:nowrap}
 #transport{display:flex;gap:8px;padding:10px 16px;align-items:center}
 button,select{background:#37474f;color:#eceff1;border:1px solid #78909c;
  padding:9px 18px;font-size:15px;border-radius:3px;cursor:pointer}
 #grid{display:flex;background:#2e3b42;border-top:1px solid #546e7a}
-#labels{width:230px;flex:none}
-.lab{height:34px;display:flex;align-items:center;padding:0 10px;font-size:14px;
+#labels{width:190px;flex:none}
+.lab{height:26px;display:flex;align-items:center;padding:0 10px;font-size:14px;
  border-bottom:1px solid #263238;white-space:nowrap;overflow:hidden;color:#102027;font-weight:600}
 .lab.head{background:#37474f;color:#eceff1;font-weight:400}
 #stage{flex:1;position:relative}
@@ -26,7 +26,6 @@ canvas{display:block;width:100%}
 .small{color:#90a4ae;font-size:13px;text-align:center;margin:8px}
 body.only #transport,body.only .small{display:none}
 </style></head><body>
-<div id="titlebar">Editor de Timeline: <span id="tlname"></span></div>
 <div id="top"><div id="fields">
 <div class="row"><label>Etiquetas</label>
 <input id="tag" value="Projeto Natal"></div>
@@ -38,7 +37,7 @@ body.only #transport,body.only .small{display:none}
 <span id="nowline" style="font-size:18px"></span></div>
 <div id="grid"><div id="labels"></div>
 <div id="stage"><canvas id="wave" width="1000" height="90"></canvas>
-<canvas id="tracks" width="1000" height="340"></canvas></div></div>
+<canvas id="tracks" width="1000" height="260"></canvas></div></div>
 <p class="small" id="conn">Conectando no Lumikit...</p>
 <p class="small">Plugin criado por Wandeson Marcone</p>
 <script>
@@ -56,7 +55,6 @@ function fill(){const sel=$("tl");sel.innerHTML="";
  const v=timelines.findIndex(t=>t.name.includes("Vinde"));
  sel.value=v>=0?v:0;select();}
 function select(){cur=timelines[+$("tl").value];offset=0;playing=false;
- $("tlname").textContent=cur.name;
  $("audio").textContent=cur.name+".mp3";
  const seen=[];cur.events.forEach(e=>{if(!seen.find(x=>x[2]===e[2]))seen.push(e);});
  cur.rows=seen.slice(0,10);
@@ -84,17 +82,17 @@ function drawWave(t){const cv=$("wave"),ctx=cv.getContext("2d");
  ctx.fillStyle="#00e676";ctx.fillRect(499,0,3,90);
  drawTracks(t);}
 function drawTracks(t){const cv=$("tracks"),ctx=cv.getContext("2d");
- ctx.fillStyle="#455a64";ctx.fillRect(0,0,1000,340);
+ ctx.fillStyle="#455a64";ctx.fillRect(0,0,1000,260);
  const dur=cur.frames/FPS,win=30,fr=t*FPS;
- (cur.rows||[]).forEach((row,r)=>{const y=r*34;
-  ctx.fillStyle=r%2?"#4b636e":"#455a64";ctx.fillRect(0,y,1000,34);
+ (cur.rows||[]).forEach((row,r)=>{const y=r*26;
+  ctx.fillStyle=r%2?"#4b636e":"#455a64";ctx.fillRect(0,y,1000,26);
   cur.events.filter(e=>e[2]===row[2]).forEach(e=>{
    for(let x=0;x<1000;x++){const tt=t-win/2+win*x/1000,f=tt*FPS;
     if(f<e[0]||f>=e[1])continue;
     const pct=e[4][Math.min(e[4].length-1,Math.floor(f)-e[0])];
-    ctx.fillStyle="#eceff1";const h=Math.max(1,pct/100*30);
-    ctx.fillRect(x,y+34-h,1,h);}});});
- ctx.fillStyle="#00e676";ctx.fillRect(499,0,3,340);}
+    ctx.fillStyle="#eceff1";const h=Math.max(1,pct/100*22);
+    ctx.fillRect(x,y+26-h,1,h);}});});
+ ctx.fillStyle="#00e676";ctx.fillRect(499,0,3,260);}
 function tick(){if(cur){const t=now(),fr=t*FPS,dur=cur.frames/FPS;
  if(t>=dur&&playing){playing=false;offset=dur;}
  $("clock").textContent=fmt(Math.min(t,dur));drawWave(Math.min(t,dur));
