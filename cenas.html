@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roteiro de Cenas da Timeline — Plugins LumiKit</title>
+<style>
+:root{--bg:#111827;--card:#1f2937;--txt:#f9fafb;--mut:#9ca3af;--acc:#7c3aed;--ok:#16a34a}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt)}
+main{max-width:900px;margin:0 auto;padding:16px}
+.card{background:var(--card);border-radius:16px;padding:16px;margin:12px 0}
+button,input,select{font-size:16px;padding:12px;border-radius:12px;border:1px solid #374151;background:#111827;color:var(--txt)}
+button{background:var(--acc);border:0;font-weight:700;cursor:pointer}
+.small{color:var(--mut);font-size:14px}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px 8px;border-bottom:1px solid #374151;text-align:left}
+tr.now{background:#14532d}tr.next{background:#4c1d95}
+.chip{display:inline-block;background:#374151;border-radius:999px;padding:4px 12px;margin:2px}
+audio{width:100%}input[type=range]{width:100%}
+</style>
+</head>
+<body>
+<main>
+<h1>🎬 Roteiro de Cenas da Timeline</h1>
+<p class="small">Veja, em ordem, <b>qual cena entra, quando entra, quando sai</b> e qual é a próxima — antes de executar no Lumikit. Funciona no celular ou no notebook, sem alterar seu show.</p>
+
+<div class="card">
+<button id="openShow">📂 Abrir .show</button>
+<input type="file" id="showFile" accept=".show,.xml" hidden>
+<button id="openMp3">🎵 Abrir MP3 (opcional)</button>
+<input type="file" id="mp3File" accept="audio/*,.mp3" hidden>
+<br><br>
+<select id="tlSel"></select>
+<label class="small">FPS <input id="fps" type="number" value="25" style="width:70px"></label>
+<p id="status" class="small">Abra o .show para começar.</p>
+<audio id="audio" controls playsinline></audio>
+<button id="play">▶ Acompanhar execução</button>
+<input id="seek" type="range" min="0" max="1000" value="0">
+<p><span id="time">0:00 / 0:00</span></p>
+<p>Agora: <span id="now">—</span></p>
+<p>Próxima: <span id="next">—</span></p>
+</div>
+
+<div class="card">
+<h2>Ordem de execução</h2>
+<input id="search" placeholder="Buscar cena…" style="width:100%">
+<table><thead><tr><th>Entra</th><th>Cena</th><th>Sai</th><th>Dura</th><th>Pico</th></tr></thead>
+<tbody id="rows"></tbody></table>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id),audio=$("audio");
+let scenes={},timelines=[],cur=null,events=[],playing=false,startAt=0,offset=0;
+const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+$("openShow").onclick=()=>$("showFile").click();
+$("openMp3").onclick=()=>$("mp3File").click();
+$("mp3File").onchange=e=>{const f=e.target.files[0];if(!f)return;
+ audio.src=URL.createObjectURL(f);audio.load();
+ $("status").textContent="MP3 carregado: "+f.name;};
+$("showFile").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ const doc=new DOMParser().parseFromString(await f.text(),"text/xml");
+ scenes={};
+ doc.querySelectorAll("states > *").forEach(st=>{
+  scenes[st.getAttribute("stageIndex")+":"+st.getAttribute("stateIndex")]={
+   name:st.getAttribute("name"),
+   page:+st.getAttribute("stageIndex")+1};});
+ timelines=[...doc.querySelectorAll("timelines > timeline")].map(tl=>({
+  name:tl.getAttribute("name"),frames:+tl.getAttribute("framecount")||0,
+  tracks:[...tl.querySelectorAll(":scope > track")].map(tr=>({
+   key:tr.getAttribute("pageIndex")+":"+tr.getAttribute("sceneIndex"),
+   data:Uint8Array.from((tr.getAttribute("frames")||"").match(/../g)||[],
+     h=>parseInt(h,16))}))}));
+ $("tlSel").innerHTML=timelines.map((t,i)=>
+  `<option value="${i}">${t.name} (${t.tracks.length} trilhas)</option>`).join("");
+ const pref=timelines.findIndex(t=>t.tracks.some(tr=>tr.data.some(v=>v>0)));
+ $("tlSel").value=Math.max(0,pref);selectTl();
+ $("status").textContent="Show aberto: "+timelines.length+" timelines, "+
+  Object.keys(scenes).length+" cenas.";
+};
+function buildEvents(){
+ events=[];
+ if(!cur)return;
+ cur.tracks.forEach(tr=>{
+  let start=-1,peak=0;
+  for(let i=0;i<=tr.data.length;i++){
+   const v=i<tr.data.length?tr.data[i]:0;
+   if(v>0&&start<0){start=i;peak=v;}
+   if(start>=0)peak=Math.max(peak,v);
+   if(v===0&&start>=0){
+    events.push({start,end:i,peak,key:tr.key,
+     name:(scenes[tr.key]||{}).name||("Cena "+tr.key),
+     page:(scenes[tr.key]||{}).page||"?"});
+    start=-1;peak=0;}}});
+ events.sort((a,b)=>a.start-b.start||a.name.localeCompare(b.name));
+}
+function render(){
+ const fps=+$("fps").value||25,q=$("search").value.toLowerCase();
+ $("rows").innerHTML=events.filter(ev=>!q||ev.name.toLowerCase().includes(q))
+  .map(ev=>`<tr data-start="${ev.start}" data-end="${ev.end}">
+   <td>${fmt(ev.start/fps)}</td>
+   <td><b>${ev.name}</b> <span class="small">pág ${ev.page}</span></td>
+   <td>${fmt(ev.end/fps)}</td><td>${fmt((ev.end-ev.start)/fps)}</td>
+   <td>${ev.peak}%</td></tr>`).join("");
+}
+function selectTl(){cur=timelines[+$("tlSel").value];offset=0;playing=false;
+ $("play").textContent="▶ Acompanhar execução";buildEvents();render();}
+$("tlSel").onchange=selectTl;$("fps").onchange=render;$("search").oninput=render;
+$("play").onclick=()=>{
+ if(!cur){alert("Abra o .show primeiro.");return;}
+ if(playing){offset=now();playing=false;audio.pause();
+  $("play").textContent="▶ Acompanhar execução";}
+ else{startAt=performance.now()/1000-offset;playing=true;
+  if(audio.src){audio.currentTime=offset;audio.play().catch(()=>{});}
+  $("play").textContent="⏸ Pausar";}};
+function now(){return playing?performance.now()/1000-startAt:offset;}
+$("seek").oninput=()=>{if(!cur)return;
+ offset=$("seek").value/1000*cur.frames/(+$("fps").value||25);
+ if(playing)startAt=performance.now()/1000-offset;
+ if(audio.src)audio.currentTime=offset;};
+setInterval(()=>{
+ if(!cur)return;
+ const fps=+$("fps").value||25,t=now(),dur=cur.frames/fps,fr=t*fps;
+ if(t>dur&&playing){playing=false;offset=0;audio.pause();
+  $("play").textContent="▶ Acompanhar execução";}
+ $("time").textContent=fmt(Math.min(t,dur))+" / "+fmt(dur);
+ if(document.activeElement!==$("seek"))
+  $("seek").value=dur?Math.min(1000,t/dur*1000):0;
+ const active=events.filter(ev=>fr>=ev.start&&fr<ev.end);
+ const upcoming=events.filter(ev=>ev.start>fr).slice(0,3);
+ $("now").innerHTML=active.length?active.map(ev=>
+  `<span class="chip">${ev.name}</span>`).join(""):"—";
+ $("next").innerHTML=upcoming.length?upcoming.map(ev=>
+  `<span class="chip">${fmt(ev.start/fps)} · ${ev.name}</span>`).join(""):"— fim da timeline";
+ const nextStart=upcoming.length?upcoming[0].start:-1;
+ document.querySelectorAll("#rows tr").forEach(tr=>{
+  const s=+tr.dataset.start,e=+tr.dataset.end;
+  tr.className=fr>=s&&fr<e?"now":(s===nextStart?"next":"");});
+},200);
+</script>
+</body>
+</html>
