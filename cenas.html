@@ -37,8 +37,15 @@ audio{width:100%}input[type=range]{width:100%}
 <button id="play">▶ Acompanhar execução</button>
 <input id="seek" type="range" min="0" max="1000" value="0">
 <p><span id="time">0:00 / 0:00</span></p>
-<p>Agora: <span id="now">—</span></p>
-<p>Próxima: <span id="next">—</span></p>
+<p style="font-size:22px">▶ Agora: <b id="now">—</b></p>
+<p style="font-size:20px;color:#c4b5fd">⏭ Próxima: <b id="next">—</b></p>
+<hr>
+<p class="small"><b>Conectar direto no Lumikit</b> (sem 3D, só as cenas): no Lumikit ative <b>Opções → Opções gerais → Aceitar conexões remotas</b>, copie este arquivo como <code>cenas.html</code> para a pasta <code>web</code> do Lumikit e abra <code>http://IP-DO-NOTEBOOK:5000/cenas.html</code> — ou digite o IP abaixo.</p>
+<input id="ip" placeholder="IP do notebook (ex.: 192.168.0.10)" style="width:230px">
+<button id="connect">🔌 Conectar no Lumikit</button>
+<p id="connStatus" class="small"></p>
+<details><summary class="small">Diagnóstico da conexão</summary>
+<pre id="diag" class="small" style="white-space:pre-wrap"></pre></details>
 </div>
 
 <div class="card">
@@ -137,6 +144,38 @@ setInterval(()=>{
   const s=+tr.dataset.start,e=+tr.dataset.end;
   tr.className=fr>=s&&fr<e?"now":(s===nextStart?"next":"");});
 },200);
+
+let connTimer=null;
+$("connect").onclick=()=>{
+ const ip=$("ip").value.trim();
+ const base=ip?`http://${ip}:5000`:"";
+ clearInterval(connTimer);
+ $("connStatus").textContent="Conectando…";
+ connTimer=setInterval(async()=>{
+  try{
+   const [names,status,active]=await Promise.all([
+    fetch(base+"/timeline_get_names").then(r=>r.text()),
+    fetch(base+"/timeline_get_status").then(r=>r.text()),
+    fetch(base+"/edmx_get_active_scene").then(r=>r.text()).catch(()=>"(sem resposta)")]);
+   $("diag").textContent="timeline_get_names: "+names+
+    "\ntimeline_get_status: "+status+
+    "\nedmx_get_active_scene: "+active;
+   $("connStatus").textContent="✅ Conectado no Lumikit. Status: "+status.slice(0,120);
+   // tenta sincronizar o relogio com o tempo/frame que o Lumikit informar
+   const nums=(status.match(/\d+\.\d+|\d+/g)||[]).map(Number);
+   const fps=+$("fps").value||25;
+   if(cur&&nums.length){
+    let sec=null;
+    const big=nums.find(n=>n>60&&n<=cur.frames);
+    const small=nums.find(n=>n>0&&n<=cur.frames/fps);
+    if(big)sec=big/fps;else if(small)sec=small;
+    if(sec!=null&&Math.abs(sec-now())>1){
+     offset=sec;playing=true;startAt=performance.now()/1000-offset;
+     $("play").textContent="⏸ Pausar (sincronizado com o Lumikit)";}}
+  }catch(e){
+   $("connStatus").textContent="❌ Não consegui conectar. Confira: Lumikit aberto, 'Aceitar conexões remotas' ligado, mesmo Wi-Fi/rede e IP certo. Se abriu pelo GitHub Pages, o navegador bloqueia chamar o IP local — abra pelo endereço do Lumikit (IP:5000/cenas.html).";}
+ },1000);
+};
 </script>
 </body>
 </html>
