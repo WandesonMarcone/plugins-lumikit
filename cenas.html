@@ -25,8 +25,7 @@ body.only main{max-width:none;padding-top:8vh}
 <p class="next">Proxima: <b id="next">-</b></p>
 <details><summary class="small">Diagnostico da conexao</summary>
 <pre id="diag" class="small" style="white-space:pre-wrap"></pre></details>
-<p class="small">Ja abre conectado e com as suas timelines carregadas. Se trocar o show no Lumikit, abra outro .show:
-<input id="show" type="file" accept=".show"></p>
+
 </div>
 <div class="card" id="orderCard"><h2>Ordem de execucao</h2>
 <input id="q" placeholder="Buscar cena" style="width:100%">
@@ -70,24 +69,6 @@ function tick(){if(!cur)return;const fps=+$("fps").value||25,t=now(),fr=t*fps;
   const s=+tr.dataset.s,e=+tr.dataset.e;
   tr.className=fr>=s&&fr<e?"now":(upcoming[0]&&s===upcoming[0][0]?"nextrow":"");});
  requestAnimationFrame(tick);}
-// abre outro .show (opcional)
-$("show").onchange=async e=>{const txt=await e.target.files[0].text();
- const doc=new DOMParser().parseFromString(txt,"text/xml");
- const scenes={};doc.querySelectorAll("states > state, states > *").forEach(st=>{
-  if(st.getAttribute("name"))scenes[st.getAttribute("stageIndex")+":"+st.getAttribute("stateIndex")]=st.getAttribute("name");});
- timelines=[];
- doc.querySelectorAll("timeline").forEach(tl=>{const ev=[];
-  tl.querySelectorAll("track").forEach(tr=>{
-   const hex=tr.getAttribute("frames")||"";const data=[];
-   for(let i=0;i<hex.length;i+=2)data.push(parseInt(hex.substr(i,2),16));
-   const name=scenes[tr.getAttribute("pageIndex")+":"+tr.getAttribute("sceneIndex")]||"?";
-   let i=0;while(i<data.length){if(data[i]>0){let j=i,peak=0;
-     while(j<data.length&&data[j]>0){peak=Math.max(peak,data[j]);j++;}
-     ev.push([i,j,name,+tr.getAttribute("pageIndex")+1,peak]);i=j;}else i++;}});
-  ev.sort((a,b)=>a[0]-b[0]);
-  if(ev.length)timelines.push({name:tl.getAttribute("name"),
-   frames:+tl.getAttribute("framecount"),events:ev});});
- fill();};
 // CONEXAO AUTOMATICA com o Lumikit (mesmo endereco da pagina, sem digitar IP)
 async function poll(){
  try{
