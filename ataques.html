@@ -37,10 +37,14 @@ footer{text-align:center;color:#666;font-size:13px;margin-top:16px;line-height:1
 <button class="fade" id="soltar">Soltar tudo<small>com o fade de cada funcao</small></button>
 </div>
 </div>
+<details style="margin-top:14px;color:#aaa"><summary>Diagnostico</summary><pre id="diag" style="white-space:pre-wrap;font-size:12px;color:#8f8"></pre></details>
 <footer><span id="rodape">Conectado no Lumikit</span><br>Plugin criado por Wandeson Marcone</footer>
 <script>
 function jan(){return document.getElementById('jan').value}
-function cmd(c){return fetch('/services/'+c).then(function(r){return r.text()}).catch(function(){return ''})}
+function cmd(c){return fetch('/services/'+c).then(function(r){return r.text().then(function(t){
+ var d=document.getElementById('diag');if(d)d.textContent=(c+' -> '+r.status+' '+t.slice(0,200)+'\n'+d.textContent).slice(0,2000);
+ return t})}).catch(function(e){var d=document.getElementById('diag');
+ if(d)d.textContent=(c+' -> ERRO '+e+'\n'+d.textContent).slice(0,2000);return ''})}
 var HASHES={'0':'0','1':'74','2':'1321'};
 var hash=HASHES[jan()]||'0';
 function buscarHash(){
