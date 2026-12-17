@@ -1,0 +1,69 @@
+<!DOCTYPE html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ataques, Strobos e Fades</title><style>
+*{box-sizing:border-box}body{background:#000;color:#fff;font-family:Arial;margin:0;padding:14px;min-height:100vh}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:12px;font-size:14px;color:#aaa}
+#status{color:#8f8}label{color:#aaa}input{background:#111;color:#fff;border:1px solid #444;border-radius:6px;padding:4px;width:52px}
+.caixa{border:2px solid #333;border-radius:28px;padding:22px;background:#000}
+h2{font-size:14px;letter-spacing:3px;color:#888;margin:20px 0 10px;font-weight:normal}
+h2:first-child{margin-top:0}
+.grade{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+button{border:2px solid #333;border-radius:18px;background:#000;font-size:20px;font-weight:bold;
+ padding:30px 8px;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}
+button small{display:block;font-size:12px;font-weight:normal;color:#888;margin-top:5px}
+.ataque{color:#ffb347}.ataque.on{background:#ffb347;color:#000;border-color:#ffb347}
+.strobo{color:#ff4d4d}.strobo.on{background:#ff4d4d;color:#000;border-color:#ff4d4d}
+.fade{color:#6db3ff}.fade.on{background:#6db3ff;color:#000;border-color:#6db3ff}
+footer{text-align:center;color:#666;font-size:13px;margin-top:16px;line-height:1.7}
+</style></head><body>
+<header><span id="status">conectando...</span>
+<label>Janela <input id="jan" type="number" value="2"></label>
+<label><input id="trava" type="checkbox" style="width:auto"> Travar ao tocar</label>
+</header>
+<div class="caixa">
+<h2>ATAQUES</h2><div class="grade">
+<button class="ataque" data-ef="63">ATAQUE GERAL<small>tecla S</small></button>
+<button class="ataque" data-ef="11">Ataque Led<small>tecla F</small></button>
+<button class="ataque" data-ef="65">Ataque Bruts<small>tecla C</small></button>
+<button class="ataque" data-ef="25">Ataque Moving</button>
+</div>
+<h2>STROBOS</h2><div class="grade">
+<button class="strobo" data-ef="10">Strobo Led<small>tecla A</small></button>
+<button class="strobo" data-ef="79">Strobo Fundo/Frente<small>tecla D</small></button>
+<button class="strobo" data-ef="12">Strobo Chao<small>tecla Z</small></button>
+<button class="strobo" data-ef="64">Strobo Colunas<small>tecla X</small></button>
+</div>
+<h2>FADES</h2><div class="grade">
+<button class="fade" data-ef="66">BLACKOUT 2s</button>
+<button class="fade" id="soltar">Soltar tudo<small>com o fade de cada funcao</small></button>
+</div>
+</div>
+<footer><span id="rodape">Conectado no Lumikit</span><br>Plugin criado por Wandeson Marcone</footer>
+<script>
+function jan(){return document.getElementById('jan').value}
+function cmd(c){return fetch('/services/'+c).then(function(r){return r.text()}).catch(function(){return ''})}
+var ativos={};
+document.querySelectorAll('button[data-ef]').forEach(function(b){
+ var ef=b.dataset.ef;
+ function liga(){if(!ativos[ef]){ativos[ef]=1;b.classList.add('on');cmd('ff_press/'+jan()+'/0/0/'+ef)}}
+ function desliga(){if(ativos[ef]){delete ativos[ef];b.classList.remove('on');cmd('ff_release/'+jan()+'/0/0/'+ef)}}
+ b.addEventListener('pointerdown',function(e){e.preventDefault();
+   if(document.getElementById('trava').checked){ativos[ef]?desliga():liga()}else liga()});
+ ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
+   b.addEventListener(ev,function(){if(!document.getElementById('trava').checked)desliga()})});
+});
+document.getElementById('soltar').onclick=function(){ativos={};
+ document.querySelectorAll('.on').forEach(function(b){b.classList.remove('on')});
+ cmd('ff_release_all/'+jan())};
+var TECLAS={s:63,f:11,c:65,a:10,d:79,z:12,x:64};
+document.addEventListener('keydown',function(e){if(e.repeat)return;
+ var ef=TECLAS[e.key.toLowerCase()];if(!ef)return;
+ var b=document.querySelector('button[data-ef="'+ef+'"]');
+ if(b)b.dispatchEvent(new PointerEvent('pointerdown'))});
+document.addEventListener('keyup',function(e){
+ var ef=TECLAS[e.key.toLowerCase()];if(!ef)return;
+ var b=document.querySelector('button[data-ef="'+ef+'"]');
+ if(b)b.dispatchEvent(new PointerEvent('pointerup'))});
+cmd('ff_get_forms').then(function(t){var ok=!!t;
+ document.getElementById('status').textContent=ok?'Conectado no Lumikit':'Sem resposta - abra pela pasta web do Lumikit (porta 5000)';
+ document.getElementById('rodape').textContent=ok?'Conectado no Lumikit':'Nao conectado';});
+</script></body></html>
