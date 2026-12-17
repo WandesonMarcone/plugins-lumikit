@@ -56,7 +56,7 @@ var ativos={};
 document.querySelectorAll('button[data-ef]').forEach(function(b){
  var ef=b.dataset.ef;
  function liga(){if(!ativos[ef]){ativos[ef]=1;b.classList.add('on');cmd('ff_press/'+jan()+'/0/'+hash+'/'+ef)}}
- function desliga(){if(ativos[ef]){delete ativos[ef];b.classList.remove('on');cmd('ff_release/'+jan()+'/0/'+hash+'/'+ef)}}
+ function desliga(){if(ativos[ef]){delete ativos[ef];b.classList.remove('on');cmd('ff_release/'+jan()+'/0/'+hash+'/'+ef);setTimeout(function(){cmd('ff_press/'+jan()+'/0/'+hash+'/'+ef)},60)}}
  b.addEventListener('pointerdown',function(e){e.preventDefault();
    if(document.getElementById('trava').checked){ativos[ef]?desliga():liga()}else liga()});
  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
