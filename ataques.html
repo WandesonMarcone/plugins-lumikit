@@ -41,11 +41,22 @@ footer{text-align:center;color:#666;font-size:13px;margin-top:16px;line-height:1
 <script>
 function jan(){return document.getElementById('jan').value}
 function cmd(c){return fetch('/services/'+c).then(function(r){return r.text()}).catch(function(){return ''})}
+var HASHES={'0':'0','1':'74','2':'1321'};
+var hash=HASHES[jan()]||'0';
+function buscarHash(){
+ hash=HASHES[jan()]||'0';
+ return cmd('ff_get_layout/'+jan()).then(function(t){
+  return cmd('ff_get_status/'+jan()).then(function(s){
+   var m=(t+' '+s).match(/hash[^0-9-]*(-?\d+)/i);
+   if(m)hash=m[1];
+  });
+ });
+}
 var ativos={};
 document.querySelectorAll('button[data-ef]').forEach(function(b){
  var ef=b.dataset.ef;
- function liga(){if(!ativos[ef]){ativos[ef]=1;b.classList.add('on');cmd('ff_press/'+jan()+'/0/0/'+ef)}}
- function desliga(){if(ativos[ef]){delete ativos[ef];b.classList.remove('on');cmd('ff_release/'+jan()+'/0/0/'+ef)}}
+ function liga(){if(!ativos[ef]){ativos[ef]=1;b.classList.add('on');cmd('ff_press/'+jan()+'/0/'+hash+'/'+ef)}}
+ function desliga(){if(ativos[ef]){delete ativos[ef];b.classList.remove('on');cmd('ff_release/'+jan()+'/0/'+hash+'/'+ef)}}
  b.addEventListener('pointerdown',function(e){e.preventDefault();
    if(document.getElementById('trava').checked){ativos[ef]?desliga():liga()}else liga()});
  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
@@ -55,15 +66,19 @@ document.getElementById('soltar').onclick=function(){ativos={};
  document.querySelectorAll('.on').forEach(function(b){b.classList.remove('on')});
  cmd('ff_release_all/'+jan())};
 var TECLAS={s:63,f:11,c:65,a:10,d:79,z:12,x:64};
-document.addEventListener('keydown',function(e){if(e.repeat)return;
+function digitando(){var a=document.activeElement;return a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')}
+document.addEventListener('keydown',function(e){if(e.repeat||digitando())return;
  var ef=TECLAS[e.key.toLowerCase()];if(!ef)return;
  var b=document.querySelector('button[data-ef="'+ef+'"]');
  if(b)b.dispatchEvent(new PointerEvent('pointerdown'))});
-document.addEventListener('keyup',function(e){
+document.addEventListener('keyup',function(e){if(digitando())return;
  var ef=TECLAS[e.key.toLowerCase()];if(!ef)return;
  var b=document.querySelector('button[data-ef="'+ef+'"]');
  if(b)b.dispatchEvent(new PointerEvent('pointerup'))});
-cmd('ff_get_forms').then(function(t){var ok=!!t;
- document.getElementById('status').textContent=ok?'Conectado no Lumikit':'Sem resposta - abra pela pasta web do Lumikit (porta 5000)';
- document.getElementById('rodape').textContent=ok?'Conectado no Lumikit':'Nao conectado';});
+document.getElementById('jan').addEventListener('change',function(){buscarHash()});
+buscarHash().then(function(){
+ return cmd('ff_get_forms').then(function(t){var ok=!!t&&t.indexOf('404')<0;
+  document.getElementById('status').textContent=ok?'Conectado no Lumikit':'Sem resposta - abra pela pasta web do Lumikit (porta 5000)';
+  document.getElementById('rodape').textContent=ok?'Conectado no Lumikit':'Nao conectado';});
+});
 </script></body></html>
