@@ -21,19 +21,19 @@ footer{text-align:center;color:#666;font-size:13px;margin-top:16px;line-height:1
 </header>
 <div class="caixa">
 <h2>ATAQUES</h2><div class="grade">
-<button class="ataque" data-ef="68">ATAQUE GERAL<small>tecla S</small></button>
-<button class="ataque" data-ef="66">Ataque Led<small>tecla F</small></button>
+<button class="ataque" data-ef="60">ATAQUE GERAL<small>tecla S</small></button>
+<button class="ataque" data-ef="61">Ataque Led<small>tecla F</small></button>
 <button class="ataque" data-ef="62">Ataque Bruts<small>tecla C</small></button>
 <button class="ataque" data-ef="63">Ataque Moving</button>
 </div>
 <h2>STROBOS</h2><div class="grade">
 <button class="strobo" data-ef="64">Strobo Led<small>tecla A</small></button>
 <button class="strobo" data-ef="65">Strobo Fundo/Frente<small>tecla D</small></button>
-<button class="strobo" data-ef="13">Strobo Chao<small>tecla Z</small></button>
+<button class="strobo" data-ef="66">Strobo Chao<small>tecla Z</small></button>
 <button class="strobo" data-ef="67">Strobo Colunas<small>tecla X</small></button>
 </div>
 <h2>FADES</h2><div class="grade">
-<button class="fade" data-ef="69">BLACKOUT 2s</button>
+<button class="fade" data-ef="68">BLACKOUT 2s</button>
 <button class="fade" id="soltar">Soltar tudo<small>com o fade de cada funcao</small></button>
 </div>
 </div>
@@ -59,8 +59,8 @@ function buscarHash(){
 var ativos={};
 document.querySelectorAll('button[data-ef]').forEach(function(b){
  var ef=b.dataset.ef;
- function liga(){if(!ativos[ef]){ativos[ef]=1;b.classList.add('on');cmd('cues_press/3/'+(ef-60));cmd('cues_press/'+ef)}}
- function desliga(){if(ativos[ef]){delete ativos[ef];b.classList.remove('on');cmd('cues_release/3/'+(ef-60));cmd('cues_release/'+ef)}}
+ function liga(){if(!ativos[ef]){ativos[ef]=1;b.classList.add('on');cmd('cues_press/3/'+(ef-60))}}
+ function desliga(){if(ativos[ef]){delete ativos[ef];b.classList.remove('on');cmd('cues_release/3/'+(ef-60))}}
  b.addEventListener('pointerdown',function(e){e.preventDefault();
    if(document.getElementById('trava').checked){ativos[ef]?desliga():liga()}else liga()});
  ['pointerup','pointerleave','pointercancel'].forEach(function(ev){
